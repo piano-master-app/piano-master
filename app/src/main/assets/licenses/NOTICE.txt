@@ -1,0 +1,10 @@
+Verovio 6.5.0
+  https://www.verovio.org  RISM Digital Center
+  许可：LGPL-3.0。以独立文件 engraver/verovio-toolkit-wasm.js 提供，未作修改，可自行替换。
+
+Salamander Grand Piano
+  作者：Alexander Holm    许可：CC-BY 3.0
+  取自 Tone.js 提供的精简版，已裁掉开头静音、截短并转为 IMA ADPCM。
+
+Bravura 音乐字体
+  Steinberg Media Technologies GmbH    许可：SIL Open Font License 1.1

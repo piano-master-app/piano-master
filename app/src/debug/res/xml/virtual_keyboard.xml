@@ -1,0 +1,6 @@
+<devices>
+    <device manufacturer="PianoMaster" product="虚拟键盘" tags="debug">
+        <output-port name="keys" />
+        <input-port name="sound" />
+    </device>
+</devices>
