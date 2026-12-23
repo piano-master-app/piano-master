@@ -6,7 +6,7 @@
 
 - **钢琴老师**：课程讲解、推荐指法、手势演示的手型对不对
 - **试用**：哪台琴、哪台平板、连接方式、有没有延迟或漏音
-- **课包**：把有明确授权的教材做成课包，格式见 [docs/course-format.md](docs/course-format.md)
+- **课包**：改进讲解，或把有明确授权的教材做成课包，见 [piano-master-courses](https://github.com/piano-master-app/piano-master-courses)
 
 ## 报告问题
 
