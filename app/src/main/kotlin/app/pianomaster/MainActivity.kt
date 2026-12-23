@@ -44,11 +44,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as PianoApp).container.synth.start()
+        (application as PianoApp).container.run { synth.start(); mac.start() }
     }
 
     override fun onStop() {
-        (application as PianoApp).container.synth.stop()
+        (application as PianoApp).container.run { synth.stop(); mac.stop() }
         super.onStop()
     }
 }

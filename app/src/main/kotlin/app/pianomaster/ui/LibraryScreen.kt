@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,7 +66,7 @@ private class Entry(val id: String, val title: String, val sub: String, val diff
 private enum class Filter(val label: String) { ALL("全部"), MINE("我的曲谱"), SONG("内置曲目"), TECHNIQUE("基本功") }
 
 @Composable
-fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit) {
+fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, scan: () -> Unit) {
     val mine by app.library.items.collectAsStateWithLifecycle()
     val progress by app.progress.state.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
@@ -90,6 +92,8 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("曲库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            OutlinedButton(scan) { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("拍照识谱") }
+            Spacer(Modifier.width(10.dp))
             Button(import) { Icon(Icons.Rounded.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("导入曲谱") }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索曲名或作者") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.large)
@@ -99,6 +103,7 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit) {
         }
         LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            scanCards(app, open)
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (query.isNotBlank()) "没有找到“$query”" else "还没有导入曲谱", style = MaterialTheme.typography.titleMedium)
@@ -115,7 +120,7 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit) {
     }
     exporting?.let { e -> ExportDialog(app, e.id, e.title) { exporting = null } }
     deleting?.let { d ->
-        AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text("只删除应用里的这一份，原文件不受影响。练习记录会保留。") },
+        AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text(if (app.mac.data.value.mac == null) "只删除应用里的这一份，原文件不受影响。练习记录会保留。" else "已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。") },
             confirmButton = { TextButton({ app.library.remove(d.id); deleting = null }) { Text("删除", color = Palette.Bad) } },
             dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
     }

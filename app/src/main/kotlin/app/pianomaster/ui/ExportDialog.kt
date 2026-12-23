@@ -88,7 +88,7 @@ fun ExportDialog(app: Container, id: String, title: String, close: () -> Unit) {
                     val file = build()
                     val uri = withContext(Dispatchers.IO) {
                         val dir = File(context.cacheDir, "exports").apply { deleteRecursively(); mkdirs() }
-                        FileProvider.getUriForFile(context, "app.pianomaster.files", File(dir, file.fileName).apply { writeBytes(file.bytes) })
+                        FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, file.fileName).apply { writeBytes(file.bytes) })
                     }
                     val send = Intent(Intent.ACTION_SEND).setType(ScorePackage.MIME).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     send.clipData = ClipData.newRawUri(file.fileName, uri)

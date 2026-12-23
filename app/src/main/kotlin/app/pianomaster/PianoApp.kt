@@ -5,6 +5,7 @@ import android.content.Context
 import app.pianomaster.audio.PianoSynth
 import app.pianomaster.data.JsonStore
 import app.pianomaster.data.Library
+import app.pianomaster.data.MacLink
 import app.pianomaster.data.Progress
 import app.pianomaster.data.Settings
 import app.pianomaster.midi.MidiHub
@@ -23,6 +24,7 @@ class Container(context: Context) {
     val library = Library(File(context.filesDir, "scores"), scope)
     val progress = JsonStore(File(context.filesDir, "progress.json"), Progress.serializer(), Progress(), scope)
     val settings = JsonStore(File(context.filesDir, "settings.json"), Settings.serializer(), Settings(), scope)
+    val mac = MacLink(context, scope, library, progress, settings)
     val engraver by lazy { ScoreEngraver(context) }
 
     init {

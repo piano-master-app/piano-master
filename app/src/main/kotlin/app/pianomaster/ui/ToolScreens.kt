@@ -142,7 +142,7 @@ fun FreePlayScreen(app: Container) {
 }
 
 @Composable
-fun SettingsScreen(app: Container) {
+fun SettingsScreen(app: Container, openMac: () -> Unit) {
     val s by app.settings.state.collectAsStateWithLifecycle()
     val devices by app.midi.devices.collectAsStateWithLifecycle()
     var licenses by remember { mutableStateOf(false) }
@@ -166,6 +166,17 @@ fun SettingsScreen(app: Container) {
             Switcher("平板播放我弹的声音", "电钢琴自己会响，通常不用开；接无音源的 MIDI 键盘时打开。", s.monitorMidi) { v -> set { it.copy(monitorMidi = v) } }
             Switcher("伴奏由电钢琴发声", if (devices.any { it.canPlay }) "试听和伴奏的声音送到电钢琴。" else "连接支持双向 MIDI 的电钢琴后可用。", s.playOnInstrument && devices.any { it.canPlay }, devices.any { it.canPlay }) { v -> set { it.copy(playOnInstrument = v) } }
             Slide("延迟补偿", "${s.latencyMs} 毫秒", "跟拍模式总被判“偏晚”时调大。", s.latencyMs.toFloat(), 0f..150f) { v -> set { it.copy(latencyMs = Math.round(v / 5) * 5) } }
+        }
+        Group("Mac") {
+            val link by app.mac.data.collectAsStateWithLifecycle()
+            val state by app.mac.state.collectAsStateWithLifecycle()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(link.mac?.name ?: "还没有连接 Mac")
+                    Text(if (link.mac == null) "曲谱和练习记录自动同步，拍的谱子交给 Mac 识别。" else macStatus(state, link.lastSync), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+                }
+                OutlinedButton(openMac) { Text(if (link.mac == null) "连接 Mac" else "管理") }
+            }
         }
         Group("声音") {
             Slide("钢琴音量", "${Math.round(s.volume * 100)}%", null, s.volume, 0f..1f) { v -> set { it.copy(volume = v) } }

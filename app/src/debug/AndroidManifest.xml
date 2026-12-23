@@ -16,5 +16,9 @@
             android:name=".debug.VirtualKeyboardControl"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <receiver
+            android:name=".debug.MacControl"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

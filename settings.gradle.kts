@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "piano-master"
-include(":app", ":score")
+include(":app", ":score", ":sync")

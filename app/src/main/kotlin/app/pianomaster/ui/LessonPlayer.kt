@@ -16,6 +16,7 @@ import app.pianomaster.data.HintMode
 import app.pianomaster.data.JsonStore
 import app.pianomaster.data.Settings
 import app.pianomaster.data.finishLesson
+import app.pianomaster.data.saveStep
 import app.pianomaster.score.Naming
 import app.pianomaster.score.content.PlayView
 import app.pianomaster.score.content.TryKeysStep
@@ -127,7 +128,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
     val finished = index >= steps.size
     LaunchedEffect(index) {
         if (finished) app.progress.finishLesson(id, review)
-        else if (!review) app.progress.update { it.copy(lessonStep = it.lessonStep + (id to index)) }
+        else if (!review) app.progress.saveStep(id, index)
     }
 
     Column(Modifier.fillMaxSize()) {

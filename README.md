@@ -1,6 +1,6 @@
 # Piano Master
 
-Android 钢琴学习应用，平板横屏优先，也能在手机上用。不申请联网权限，所有数据都在本机。
+Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连接任何服务器，没有账号；联网权限只用来在局域网里和已配对的 Mac 同步。
 
 ## 功能
 
@@ -20,6 +20,8 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不申
 - **入门课程**：8 个单元 23 课，学会后按 1、3、7、16、35 天的间隔安排复习
 - **曲谱导入**：MuseScore 1–4（mscz、mscx）、MusicXML（mxl、musicxml）、MIDI（mid），可一次选多个
 - **曲谱导出**：存成标准的 mxl，MuseScore 可以直接打开，也是与桌面端互通的格式，见 [docs/score-format.md](docs/score-format.md)
+- **拍照识谱**：拍下或选择曲谱照片，框好范围，交给已配对的 Mac 识别，结果自动回到曲库；Mac 不在线时先保存，上线后自动开始
+- **与 Mac 同步**：在局域网里自动发现，两边核对 6 位数字后配对，之后加密传输；曲谱、练习时长、曲目和课程进度、今天的计划、学习设置自动合并，见 [docs/sync-protocol.md](docs/sync-protocol.md)
 - **USB MIDI**：插上电钢琴或 MIDI 键盘自动识别；可校准延迟；伴奏可以送回电钢琴发声
 - **三种练习方式**：试听；等待（弹对才往下走）；跟拍（按时机评分）
 - **两种显示**：五线谱、下落音符，可以同时显示；音符旁可标音名，字母或唱名可选
@@ -33,11 +35,12 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不申
 | 位置 | 内容 |
 |---|---|
 | `score/` | 纯 Kotlin，不依赖 Android：曲谱解析、演奏时间轴、判定、指法、分段学习、每日计划、内置曲目和课程 |
-| `app/` | 界面、MIDI、发声、存储、每日提醒 |
+| `sync/` | 纯 Kotlin：与 Mac 的配对、加密传输、数据合并。Mac 端有一份 Swift 实现，两边用 `docs/sync-vectors` 的数据互相核对 |
+| `app/` | 界面、MIDI、发声、存储、每日提醒，与 Mac 的连接（`data/MacLink.kt`） |
 | `app/src/main/assets/engraver/` | 曲谱显示网页，排版引擎为 Verovio |
-| `docs/score-format.md` | 与桌面端互通的曲谱格式 |
+| `docs/score-format.md`、`docs/sync-protocol.md` | 与桌面端互通的曲谱格式、同步协议。改动时两个仓库要一起改 |
 | `tools/omr/` | 拍照识谱的试验脚本和结论，供桌面端参考 |
-| `app/src/debug/` | 仅调试版：虚拟 MIDI 键盘，用于没有真实键盘时测试 |
+| `app/src/debug/` | 仅调试版：虚拟 MIDI 键盘；直接指定 Mac 地址（模拟器收不到局域网广播） |
 
 所有格式先读成同一个 `Score`，再由 `Timeline` 展开反复、合并延音线、换算成毫秒；`PracticeSession` 只做判定，
 不涉及线程、声音和界面，可以直接写单元测试。新增导入方式（如拍照识别）只要能产出 `Score` 或 MusicXML 即可接入。
@@ -47,13 +50,16 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不申
 需要 JDK 21（Android Studio 自带）、Android SDK 36。
 
 ```bash
-./gradlew :app:assembleDebug          # 调试版
+./gradlew :app:assembleDebug          # 调试版，应用编号带 .debug，可与正式版并存
 ./gradlew :app:assembleRelease        # 正式版
-./gradlew :score:test                 # 单元测试，几秒完成
+./gradlew :score:test :sync:test :app:testDebugUnitTest    # 单元测试
 
 # 用自己的曲谱检查导入（只读）
 ./gradlew :score:test -PscoreDir="<曲谱目录>"
 ```
+
+与 Mac 端真正对接的测试由桌面端仓库的 `scripts/synctest.sh` 启动。
+桌面端在 `/Users/xvan/agents-home/piano-master-mac`。
 
 正式签名：在工程根目录新建 `keystore.properties`，写入 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。
 没有该文件时用调试签名，只适合自己安装。

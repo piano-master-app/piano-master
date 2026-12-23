@@ -37,6 +37,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -67,6 +69,7 @@ import app.pianomaster.score.PlanItem
 import app.pianomaster.score.ScoreFormatException
 import app.pianomaster.score.ScoreImporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,6 +121,15 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importAll(it) }
     val pick = { picker.launch(arrayOf("*/*")) }
     LaunchedEffect(incoming) { incoming?.let { consumeIncoming(); importAll(listOf(it)) } }
+
+    // 识别好的曲谱：不打断练习，回到普通页面时再提示
+    val arrived by app.mac.finished.collectAsStateWithLifecycle()
+    LaunchedEffect(arrived, tab) {
+        val item = arrived.firstNotNullOfOrNull { id -> app.library.items.value.firstOrNull { it.id == id } }
+        if (item == null || tab == null || tab == Tab.LIBRARY) return@LaunchedEffect
+        if (snackbar.showSnackbar("“${item.title}”识别好了", "打开", withDismissAction = true) == SnackbarResult.ActionPerformed) nav.navigate("piece/${item.id}")
+        app.mac.finished.update { it - item.id }
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         // 练习和课程页占满顶部：状态栏已隐藏，小米平板的窗口控制条也不预留位置，只避开摄像头开孔
@@ -187,10 +199,12 @@ private fun Routes(app: Container, nav: NavHostController, pick: () -> Unit) {
         }
         composable(Tab.HOME.route) { HomeScreen(app, start, piece, { nav.navigate("records") }, { nav.toTab(Tab.LIBRARY.route) }, { nav.toTab(Tab.LESSONS.route) }, pick) }
         composable(Tab.LESSONS.route) { LessonsScreen(app, lesson) { nav.navigate("reading") } }
-        composable(Tab.LIBRARY.route) { LibraryScreen(app, piece, pick) }
+        composable(Tab.LIBRARY.route) { LibraryScreen(app, piece, pick) { nav.navigate("scan") } }
         composable(Tab.FREE.route) { FreePlayScreen(app) }
-        composable(Tab.SETTINGS.route) { SettingsScreen(app) }
+        composable(Tab.SETTINGS.route) { SettingsScreen(app) { nav.navigate("mac") } }
         composable("records") { ProgressScreen(app, ::back) }
+        composable("mac") { MacScreen(app, ::back) }
+        composable("scan") { ScanScreen(app, ::back, { nav.navigate("mac") }) { nav.popBackStack(); nav.toTab(Tab.LIBRARY.route) } }
         composable("connect") { ConnectScreen(app, ::back) }
         composable("piece/{id}") { e ->
             val id = e.arguments?.getString("id").orEmpty()

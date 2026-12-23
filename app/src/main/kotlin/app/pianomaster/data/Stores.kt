@@ -15,6 +15,10 @@ import app.pianomaster.score.ScoreImporter
 import app.pianomaster.score.Timeline
 import app.pianomaster.score.content.Songs
 import app.pianomaster.score.content.recommended
+import app.pianomaster.sync.Crypto
+import app.pianomaster.sync.ItemRecord
+import app.pianomaster.sync.SyncException
+import app.pianomaster.sync.stamp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
@@ -108,6 +113,9 @@ data class LibraryItem(
     val addedAt: Long,
     val partIndex: Int = 0,
     val partNames: List<String> = emptyList(),
+    /** 文件内容的 SHA-256 和最后修改时间，同步用；旧版本留下的条目启动后补算。 */
+    val sha: String = "",
+    val updatedAt: Long = 0,
 )
 
 @Serializable
@@ -124,6 +132,8 @@ data class PieceProgress(
     val stages: Map<String, Int> = emptyMap(),
     val nextStage: String = "",
     val learnedAll: Boolean = false,
+    /** 其中在别的设备上练的：设备 → 毫秒。[practiceMs] 是所有设备的合计。 */
+    val elsewhereMs: Map<String, Long> = emptyMap(),
 )
 
 @Serializable
@@ -131,7 +141,7 @@ data class LearnedLesson(val day: Long, val round: Int = 0)
 
 /** 当天的计划生成后就固定下来，练完一项打一个勾。 */
 @Serializable
-data class TodayPlan(val day: Long, val basis: String, val items: List<PlanItem>, val done: Set<String> = emptySet())
+data class TodayPlan(val day: Long, val basis: String, val items: List<PlanItem>, val done: Set<String> = emptySet(), val madeAt: Long = 0)
 
 @Serializable
 data class Progress(
@@ -143,6 +153,11 @@ data class Progress(
     val lessonStep: Map<String, Int> = emptyMap(),
     val learned: Map<String, LearnedLesson> = emptyMap(),
     val plan: TodayPlan? = null,
+    /** 其中在别的设备上练的：日期 → 设备 → 毫秒。[days] 是所有设备的合计。 */
+    val elsewhere: Map<String, Map<String, Long>> = emptyMap(),
+    /** 课程“学会 / 跳过 / 取消”和“停在第几步”各自的修改时间，同步时用来判断谁更新。 */
+    val lessonAt: Map<String, Long> = emptyMap(),
+    val stepAt: Map<String, Long> = emptyMap(),
 ) {
     fun streak(today: LocalDate = LocalDate.now()): Int {
         var d = if ((days[today.toString()] ?: 0) > 0) today else today.minusDays(1)
@@ -178,15 +193,19 @@ fun JsonStore<Progress>.finishLesson(id: String, review: Boolean) {
             review && old.day < today -> LearnedLesson(today, old.round + 1)
             else -> old
         }
-        p.copy(lessons = p.lessons + (id to 1), learned = p.learned + (id to state), lessonStep = p.lessonStep - id)
+        p.copy(lessons = p.lessons + (id to 1), learned = p.learned + (id to state), lessonStep = p.lessonStep - id, lessonAt = p.lessonAt.touch(id))
     }
     markPlan(if (review) PlanItem.Kind.REVIEW else PlanItem.Kind.LESSON, id)
 }
 
 /** 标为已会：跳过课程，但不安排复习。 */
 fun JsonStore<Progress>.skipLesson(id: String, skipped: Boolean) = update { p ->
-    p.copy(lessons = if (skipped) p.lessons + (id to 0) else p.lessons - id, learned = p.learned - id)
+    p.copy(lessons = if (skipped) p.lessons + (id to 0) else p.lessons - id, learned = p.learned - id, lessonAt = p.lessonAt.touch(id))
 }
+
+fun JsonStore<Progress>.saveStep(id: String, step: Int) = update { it.copy(lessonStep = it.lessonStep + (id to step), stepAt = it.stepAt.touch(id)) }
+
+private fun Map<String, Long>.touch(id: String) = this + (id to stamp(this[id] ?: 0))
 
 fun JsonStore<Progress>.finishStage(piece: String, stage: String, percent: Int, path: LearningPath) = update { p ->
     val old = p.pieces[piece] ?: PieceProgress()
@@ -214,7 +233,7 @@ fun JsonStore<Progress>.ensurePlan(s: Settings, titleOf: (String) -> String?) = 
     val kept = p.plan?.takeIf { it.day == today }?.let { old -> old.items.filter { it.key in old.done } } ?: emptyList()
     val fresh = DailyPlan.build(s.level, (s.dailyGoalMinutes - kept.sumOf { it.minutes }).coerceAtLeast(5), today, p.lessons.keys, learned, pieces)
         .filter { i -> kept.none { it.key == i.key } }
-    p.copy(plan = TodayPlan(today, basis, kept + fresh, kept.map { it.key }.toSet()))
+    p.copy(plan = TodayPlan(today, basis, kept + fresh, kept.map { it.key }.toSet(), stamp(p.plan?.madeAt ?: 0)))
 }
 
 fun JsonStore<Progress>.saveResult(pieceId: String, r: RunResult, whole: Boolean) = update { p ->
@@ -236,18 +255,35 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     private val store = JsonStore(File(dir, "index.json").also { dir.mkdirs() }, kotlinx.serialization.builtins.ListSerializer(LibraryItem.serializer()), emptyList(), scope)
     val items: StateFlow<List<LibraryItem>> = store.state
 
+    /** 删除过的曲谱：编号 → 删除时间。没有这份记录，同步时会被另一台设备的旧数据带回来。 */
+    private val gone = JsonStore(File(dir, "deleted.json"), kotlinx.serialization.builtins.MapSerializer(String.serializer(), Long.serializer()), emptyMap(), scope)
+
+    init {
+        if (items.value.any { it.sha.isEmpty() }) scope.launch(Dispatchers.IO) {
+            val shas = items.value.filter { it.sha.isEmpty() }.associate { it.id to runCatching { hash(bytes(it)) }.getOrDefault("") }
+            store.update { l -> l.map { i -> shas[i.id]?.let { i.copy(sha = it, updatedAt = i.updatedAt.takeIf { t -> t > 0 } ?: i.addedAt) } ?: i } }
+        }
+    }
+
+    private fun hash(b: ByteArray) = Crypto.hex(Crypto.sha256(b))
+
     /** 解析成功才入库；失败抛出 ScoreFormatException，文字可直接给用户看。 */
     fun import(bytes: ByteArray, fileName: String): LibraryItem {
-        val score = ScoreImporter.import(bytes, fileName)
-        val timeline = Timeline.of(score)
-        if (timeline.steps.isEmpty()) throw app.pianomaster.score.ScoreFormatException("这份曲谱里没有可以弹奏的音符")
-        val id = UUID.randomUUID().toString()
         val ext = fileName.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(10)
-        val file = "$id.$ext"
-        File(dir, file).writeBytes(bytes)
-        val item = describe(id, file, score, timeline, System.currentTimeMillis())
+        val item = save(UUID.randomUUID().toString(), bytes, ext, fileName, System.currentTimeMillis())
         store.update { it + item }
         return item
+    }
+
+    private fun save(id: String, bytes: ByteArray, ext: String, name: String, at: Long, part: Int? = null): LibraryItem {
+        val score = ScoreImporter.import(bytes, name, part)
+        val timeline = Timeline.of(score)
+        if (timeline.steps.isEmpty()) throw app.pianomaster.score.ScoreFormatException("这份曲谱里没有可以弹奏的音符")
+        val file = "$id.$ext"
+        // 先写到旁边再改名，正在读旧文件的页面不受影响
+        val fresh = File(dir, "$file.new").apply { writeBytes(bytes) }
+        if (!fresh.renameTo(File(dir, file))) throw java.io.IOException("无法写入曲谱文件")
+        return describe(id, file, score, timeline, at).copy(sha = hash(bytes), updatedAt = at)
     }
 
     private fun describe(id: String, file: String, score: Score, t: Timeline, at: Long) = LibraryItem(
@@ -262,15 +298,69 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     fun setPart(item: LibraryItem, part: Int) {
         val score = ScoreImporter.import(File(dir, item.file).readBytes(), item.file, part)
-        val updated = describe(item.id, item.file, score, Timeline.of(score), item.addedAt).copy(title = item.title, composer = item.composer)
+        val updated = describe(item.id, item.file, score, Timeline.of(score), item.addedAt)
+            .copy(title = item.title, composer = item.composer, sha = item.sha, updatedAt = stamp(item.updatedAt))
         store.update { l -> l.map { if (it.id == item.id) updated else it } }
     }
 
-    fun rename(id: String, title: String) = store.update { l -> l.map { if (it.id == id) it.copy(title = title) else it } }
+    fun rename(id: String, title: String) = store.update { l -> l.map { if (it.id == id) it.copy(title = title, updatedAt = stamp(it.updatedAt)) else it } }
 
     fun remove(id: String) {
         val item = items.value.firstOrNull { it.id == id } ?: return
-        store.update { l -> l.filter { it.id != id } }
+        gone.update { it + (id to stamp(item.updatedAt)) }
+        drop(item)
+    }
+
+    private fun drop(item: LibraryItem) {
+        store.update { l -> l.filter { it.id != item.id } }
         scope.launch(Dispatchers.IO) { File(dir, item.file).delete() }
     }
+
+    // —— 同步 ——
+
+    fun records(): Map<String, ItemRecord> = items.value.filter { it.sha.isNotEmpty() }.associate { i ->
+        i.id to ItemRecord(i.title, i.composer, i.sha, i.file.substringAfterLast('.'), i.difficulty, i.seconds, i.measures, i.addedAt, i.partIndex, i.partNames, i.updatedAt)
+    } + gone.value.mapValues { (_, at) -> ItemRecord(updatedAt = at, deleted = true) }
+
+    fun bySha(sha: String): ByteArray? = items.value.firstOrNull { it.sha == sha }?.let(::bytes)
+
+    /** 按合并结果更新本机；[fetch] 从另一台设备取文件内容。单份曲谱出错不影响其他的，返回出错的曲名。 */
+    fun apply(merged: Map<String, ItemRecord>, fetch: (String) -> ByteArray): List<String> {
+        val failed = ArrayList<String>()
+        for ((id, r) in merged) {
+            val mine = items.value.firstOrNull { it.id == id }
+            // 同步期间本机又改过的，下一轮再处理
+            if (mine != null && mine.updatedAt > r.updatedAt) continue
+            if (r.deleted) {
+                if ((gone.value[id] ?: 0) < r.updatedAt) gone.update { it + (id to r.updatedAt) }
+                mine?.let(::drop)
+                continue
+            }
+            if (mine == null && id in gone.value) gone.update { it - id }
+            fun LibraryItem.labelled() = copy(title = r.title, composer = r.composer, addedAt = r.addedAt, updatedAt = r.updatedAt)
+            // 连接断开时抛出 IOException，整次同步中止、稍后重来；只有这一份取不到时跳过它
+            val fresh = if (mine != null && mine.sha == r.sha) null else try { fetch(r.sha) } catch (e: SyncException) { failed += r.title; continue }
+            try {
+                if (fresh == null) {
+                    val old = mine!!
+                    val next = if (old.partIndex == r.partIndex) old else ScoreImporter.import(bytes(old), old.file, r.partIndex).let { describe(id, old.file, it, Timeline.of(it), r.addedAt).copy(sha = old.sha) }
+                    if (next.labelled() != old) store.update { l -> l.map { if (it.id == id) next.labelled() else it } }
+                } else {
+                    val ext = r.ext.filter { it.isLetterOrDigit() }.take(10).ifEmpty { "mxl" }
+                    val item = save(safeId(id), fresh, ext, "$id.$ext", r.addedAt, r.partIndex).labelled()
+                        // Mac 不会算难度，由这边补上，再同步回去
+                        .let { if (r.difficulty == 0 || r.measures == 0) it.copy(updatedAt = stamp(r.updatedAt)) else it }
+                    store.update { l -> if (l.any { it.id == id }) l.map { if (it.id == id) item else it } else l + item }
+                    if (mine != null && mine.file != item.file) File(dir, mine.file).delete()
+                }
+            } catch (e: Exception) {
+                Log.e("Library", "同步“${r.title}”失败", e)
+                failed += r.title
+            }
+        }
+        return failed
+    }
+
+    /** 编号来自另一台设备，会用作文件名，只接受 UUID。 */
+    private fun safeId(id: String): String = UUID.fromString(id).toString().also { require(it == id) { "编号不合法" } }
 }
