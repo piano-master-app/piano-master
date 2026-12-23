@@ -1,6 +1,7 @@
 package app.pianomaster.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,7 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,11 +47,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pianomaster.Container
 import app.pianomaster.data.FingerMode
+import app.pianomaster.data.Instrument
 import app.pianomaster.data.Settings
+import app.pianomaster.data.markPlan
+import app.pianomaster.reminder.Reminder
+import app.pianomaster.score.Level
+import app.pianomaster.score.Naming
+import app.pianomaster.score.PlanItem
 import app.pianomaster.practice.KeyState
 import app.pianomaster.score.ChordNames
 
@@ -63,15 +76,17 @@ private val readingLevels = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReadingTrainer(app: Container, back: () -> Unit) {
-    HideStatusBar()
-    var level by remember { mutableStateOf<ReadingLevel?>(null) }
+fun ReadingTrainer(app: Container, quick: Boolean, back: () -> Unit) {
+    CountPractice(app, Unit)
+    // 每日计划里的识谱直接开始，难度跟着课程走
+    val lessons = app.progress.value.lessons
+    var level by remember { mutableStateOf(if (!quick) null else readingLevels[if ("staff-3" in lessons && System.currentTimeMillis() / 86_400_000 % 2 == 0L) 1 else 0]) }
     var run by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     val l = level
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ if (l == null) back() else { level = null; result = null } }) { Icon(Icons.Rounded.Close, "关闭") }
+            IconButton({ if (l == null || quick) back() else { level = null; result = null } }) { Icon(Icons.Rounded.Close, "关闭") }
             Text(l?.name ?: "识谱练习", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             MidiChip(app)
         }
@@ -90,11 +105,11 @@ fun ReadingTrainer(app: Container, back: () -> Unit) {
                 Text("平均每个音 %.1f 秒".format(r.second / 20000.0), color = Palette.Muted)
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton({ level = null; result = null }) { Text("换个级别") }
-                    Button({ result = null; run++ }) { Text("再来一组") }
+                    if (quick) { OutlinedButton({ result = null; run++ }) { Text("再来一组") }; Button(back) { Text("完成") } }
+                    else { OutlinedButton({ level = null; result = null }) { Text("换个级别") }; Button({ result = null; run++ }) { Text("再来一组") } }
                 }
             }
-            else -> key(run) { ReadNotes(app, "按下对应的琴键", l.pool, 20, false, {}, l.treble) { ok, ms -> result = ok to ms } }
+            else -> key(run) { ReadNotes(app, "按下对应的琴键", l.pool, 20, false, {}, l.treble) { ok, ms -> result = ok to ms; app.progress.markPlan(PlanItem.Kind.READING, "quick") } }
         }
     }
 }
@@ -134,7 +149,15 @@ fun SettingsScreen(app: Container) {
     fun set(f: (Settings) -> Settings) = app.settings.update(f)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Group("MIDI 键盘") {
+        Group("学习") {
+            Pick("起点", Level.entries, s.level, { it.label }) { v -> set { it.copy(level = v) } }
+            Slide("每天练习", "${s.dailyGoalMinutes} 分钟", null, s.dailyGoalMinutes.toFloat(), 5f..60f) { v -> set { it.copy(dailyGoalMinutes = Math.round(v / 5) * 5) } }
+            ReminderRow(app)
+        }
+        Group("钢琴") {
+            Pick("我用的琴", Instrument.entries, s.instrument, { it.label }) { v -> set { it.copy(instrument = v, monitorMidi = if (v == Instrument.CONTROLLER) true else it.monitorMidi) } }
+            val open = LocalOpenConnect.current
+            OutlinedButton(open) { Text("打开连接向导") }
             Text(
                 if (devices.isNotEmpty()) "已连接：" + devices.joinToString("、") { it.name }
                 else "用 USB 线连接电钢琴或 MIDI 键盘，插上后自动识别。平板需要支持 OTG；电钢琴用 USB-B 口（标有 USB TO HOST）。",
@@ -149,15 +172,14 @@ fun SettingsScreen(app: Container) {
             Slide("节拍器音量", "${Math.round(s.clickVolume * 100)}%", null, s.clickVolume, 0f..1f) { v -> set { it.copy(clickVolume = v) } }
         }
         Group("显示") {
+            Pick("音名写法", Naming.entries, s.naming, { it.label }) { v -> set { it.copy(naming = v) } }
             Switcher("键盘上显示音名", null, s.showNoteNames) { v -> set { it.copy(showNoteNames = v) } }
+            Switcher("五线谱音符旁标音名", "刚学识谱时可以打开，熟练后关掉。", s.namesOnScore) { v -> set { it.copy(namesOnScore = v) } }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("推荐指法"); Text("曲谱没有标指法时自动推荐，蓝灰色显示。曲谱自带的标注始终保留。", style = MaterialTheme.typography.bodySmall, color = Palette.Muted) }
                 Spacer(Modifier.width(16.dp))
                 Segments(FingerMode.entries, s.fingers, { it.label }) { v -> set { it.copy(fingers = v) } }
             }
-        }
-        Group("练习目标") {
-            Slide("每天练习", "${s.dailyGoalMinutes} 分钟", null, s.dailyGoalMinutes.toFloat(), 5f..120f) { v -> set { it.copy(dailyGoalMinutes = Math.round(v / 5) * 5) } }
         }
         TextButton({ licenses = true }) { Text("开源许可") }
     }
@@ -177,10 +199,40 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = 
 }
 
 @Composable
-private fun Switcher(title: String, note: String?, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+private fun <T> Pick(title: String, items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f)); Segments(items, selected, label, onSelect)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReminderRow(app: Container) {
+    val context = LocalContext.current
+    val at = app.settings.collectSettings().reminderAt
+    var choosing by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    fun set(v: Int?) { app.settings.update { it.copy(reminderAt = v) }; Reminder.schedule(context, v) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) choosing = true else denied = true }
+    fun turnOn() { denied = false; if (Reminder.allowed(context)) choosing = true else ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    Row(Modifier.toggleable(at != null, role = Role.Switch) { if (it) turnOn() else set(null) }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("每日提醒")
+            Text(if (denied) "没有通知权限，请到系统设置里允许本应用发通知。" else if (at == null) "到点没练够时提醒一次。" else "每天 %02d:%02d 左右，当天已经练够就不提醒。".format(at / 60, at % 60), style = MaterialTheme.typography.bodySmall, color = if (denied) Palette.Bad else Palette.Muted)
+        }
+        if (at != null) TextButton({ turnOn() }) { Text("改时间") }
+        Switch(at != null, null)
+    }
+    if (choosing) {
+        val state = rememberTimePickerState((at ?: (19 * 60 + 30)) / 60, (at ?: (19 * 60 + 30)) % 60, true)
+        AlertDialog({ choosing = false }, title = { Text("每天几点提醒？") }, text = { TimeInput(state) },
+            confirmButton = { TextButton({ choosing = false; set(state.hour * 60 + state.minute) }) { Text("确定") } }, dismissButton = { TextButton({ choosing = false }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun Switcher(title: String, note: String?, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) = Row(Modifier.toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(title); note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Muted) } }
     Spacer(Modifier.width(16.dp))
-    Switch(on, change, enabled = enabled)
+    Switch(on, null, enabled = enabled)
 }
 
 @Composable

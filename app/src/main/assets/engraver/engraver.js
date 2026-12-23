@@ -6,7 +6,7 @@ const pm = (() => {
   const app = window.PianoHost || { ready() {}, loaded() {}, tapMeasure() {}, error() {}, log() {} };
   let tk = null, booted = false, pending = null;
   let xml = '', steps = [], scale = 45, systems = [];
-  let suggested = new Set();
+  let suggested = new Set(), names = {};
   let noteSys = new Map(), measureSys = [], loop = null, picks = null, weak = [], dimmed = null;
   let cur = -1, follow = true, userScrollAt = 0, anim = null, marks = new Map(), now = [];
   let token = 0;
@@ -30,7 +30,7 @@ const pm = (() => {
         fetch('/score/steps.json?' + mine).then(r => r.json()),
       ]);
       if (mine !== token) return;
-      xml = x; steps = s.steps; suggested = new Set(s.suggested); cur = -1; marks.clear(); now = []; loop = null; picks = null; weak = []; dimmed = null;
+      xml = x; steps = s.steps; suggested = new Set(s.suggested); names = s.names || {}; cur = -1; marks.clear(); now = []; loop = null; picks = null; weak = []; dimmed = null;
       layout();
     } catch (e) { app.error(String(e)); }
   }
@@ -46,7 +46,7 @@ const pm = (() => {
       pageWidth: Math.max(600, Math.round(width * 100 / scale)), pageHeight: 100, scale,
       adjustPageHeight: true, breaks: 'auto', header: 'none', footer: 'none',
       pageMarginTop: 45, pageMarginBottom: 45, pageMarginLeft: 40, pageMarginRight: 40,
-      spacingStaff: 9, svgViewBox: true, smuflTextFont: 'none', lyricSize: 4.2,
+      spacingStaff: Object.keys(names).length ? 13 : 9, svgViewBox: true, smuflTextFont: 'none', lyricSize: 4.2,
       svgAdditionalAttribute: ['fing@startid'],
     });
     if (!tk.loadData(xml)) { app.error('曲谱排版失败'); return; }
@@ -85,8 +85,24 @@ const pm = (() => {
     s.el.querySelectorAll('g.note').forEach(g => noteSys.set(g.id, i));
     s.el.querySelectorAll('g.measure').forEach(g => measureSys.push({ sys: i, g }));
     s.el.querySelectorAll('g.fing').forEach(g => { if (suggested.has((g.dataset.startid || '').replace('#', ''))) g.classList.add('sug'); });
+    if (Object.keys(names).length) label(s.el);
     marks.forEach((cls, id) => { const g = document.getElementById(id); if (g && noteSys.get(id) === i) g.classList.add(cls); });
     if (dimmed !== null) dimStaff(s.el);
+  }
+
+  /** 在符头右侧下方标出音名。用 SVG 文字，缩放时跟着走。 */
+  function label(root) {
+    root.querySelectorAll('g.note').forEach(g => {
+      const name = names[g.id], head = g.querySelector('.notehead');
+      if (!name || !head) return;
+      const b = head.getBBox();
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      const size = b.height * 1.5;
+      t.setAttribute('x', b.x + b.width / 2); t.setAttribute('y', b.y + b.height + size * 0.95);
+      t.setAttribute('font-size', size); t.setAttribute('text-anchor', 'middle'); t.setAttribute('class', 'name');
+      t.textContent = name;
+      g.appendChild(t);
+    });
   }
 
   const rel = (el, base) => {

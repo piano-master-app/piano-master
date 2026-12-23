@@ -9,8 +9,16 @@ class KeyHint(val midi: Int, val label: String = "", val hand: Hand = Hand.RIGHT
 
 sealed interface LessonStep { val title: String }
 
-/** 讲解页，可附键盘图和五线谱图。 */
-class InfoStep(override val title: String, val text: String, val keys: List<KeyHint> = emptyList(), val staff: List<Int> = emptyList()) : LessonStep
+enum class Picture { POSTURE, HAND_SHAPE, RIGHT_FINGERS, LEFT_FINGERS, BOTH_HANDS, NOTE_VALUES, EIGHTHS, DOTTED, GRAND_STAFF }
+
+/** 讲解页，可附插图、键盘图和五线谱图。[checks] 是需要学习者自己确认的动作，应用看不到姿势，只能提醒。 */
+class InfoStep(
+    override val title: String, val text: String, val keys: List<KeyHint> = emptyList(), val staff: List<Int> = emptyList(),
+    val picture: Picture? = null, val checks: List<String> = emptyList(),
+) : LessonStep
+
+/** 随便按几个键，听听高低。第一次打开就能弹响，比先读说明重要。 */
+class TryKeysStep(override val title: String, val text: String, val count: Int) : LessonStep
 
 /** 找琴键：依次提示，按对进入下一个。 */
 class FindKeysStep(override val title: String, val prompts: List<Prompt>) : LessonStep {
@@ -21,10 +29,13 @@ class FindKeysStep(override val title: String, val prompts: List<Prompt>) : Less
 /** 识谱：看五线谱上的音，按对应琴键。 */
 class ReadNotesStep(override val title: String, val pool: List<Int>, val count: Int, val hints: Boolean = false) : LessonStep
 
-/** 弹一小段。 */
+enum class PlayView { FALL, BOTH, STAFF }
+
+/** 弹一小段。[view]：还没学五线谱时用下落音符，学过之后逐步换成只看五线谱。 */
 class PlayStep(
     override val title: String, val text: String, val hands: Set<Hand> = setOf(Hand.RIGHT, Hand.LEFT),
-    val mode: PracticeMode = PracticeMode.WAIT, val anyPitch: Boolean = false, val passPercent: Int = 80, val score: () -> Score,
+    val mode: PracticeMode = PracticeMode.WAIT, val anyPitch: Boolean = false, val passPercent: Int = 80, val view: PlayView = PlayView.STAFF,
+    val speed: Double = 1.0, val score: () -> Score,
 ) : LessonStep
 
 class Lesson(val id: String, val title: String, val goal: String, val steps: List<LessonStep>)
@@ -40,6 +51,20 @@ object Lessons {
     private fun song(id: String) = Songs.find(id)!!.build
 
     val units: List<LessonUnit> = listOf(
+        LessonUnit("第一次坐到琴前", listOf(
+            Lesson("start-1", "弹响第一段旋律", "坐好，放好手，用三个黑键弹出旋律", listOf(
+                TryKeysStep("先弹响它", "随便按几个键，用什么手指都行。\n\n留意声音：越往左越低沉，越往右越明亮。", 6),
+                InfoStep("坐姿", "姿势舒服，才弹得久、不受伤。照着图调整一下，做到了就勾上。", picture = Picture.POSTURE,
+                    checks = listOf("坐在琴凳前半部分，背自然挺直", "双脚平放在地上", "手肘和琴键差不多高", "肩膀放松，没有耸起来")),
+                InfoStep("手型", "想象手心里轻轻握着一个小球。用指尖触键，不要用指腹平拍。", picture = Picture.HAND_SHAPE,
+                    checks = listOf("手指自然弯曲", "手腕放平，不塌下去", "拇指用侧面触键")),
+                InfoStep("手指有编号", "从拇指到小指是 1 到 5，两只手都一样。\n\n以后看到数字，就知道该用哪个手指。", picture = Picture.BOTH_HANDS),
+                InfoStep("找到三个黑键", "黑键总是两个一组、三个一组交替排列。\n\n右手的 2、3、4 指放在三个一组的黑键上。", keys = listOf(KeyHint(66, "2"), KeyHint(68, "3"), KeyHint(70, "4"))),
+                PlayStep("弹出旋律", "色块落到琴键上时按下去。弹错没关系，应用会等你。", R, view = PlayView.FALL) {
+                    Melody.score("黑键上的旋律", "A#4@4/2 G#4@3 | F#4@2/1 | A#4/2 G#4 | F#4/1 | F#4/4 F#4 G#4 G#4 | A#4/2 G#4 | F#4/1", fifths = 6, qpm = 84.0)
+                },
+            )),
+        )),
         LessonUnit("认识键盘", listOf(
             Lesson("keys-1", "黑键和白键", "能在键盘上找到所有的 C", listOf(
                 InfoStep("看黑键的分组", "黑键总是两个一组、三个一组交替排列。\n\n找音的时候先看黑键：两个一组的黑键，左边紧挨着的白键就是 C。", right(60 to "C", 72 to "C")),
@@ -58,20 +83,20 @@ object Lessons {
         )),
         LessonUnit("右手的五个手指", listOf(
             Lesson("right-1", "手指编号与手型", "右手五指放在 C 到 G 上，依次弹响", listOf(
-                InfoStep("手指编号", "拇指是 1，食指 2，中指 3，无名指 4，小指 5。左右手都一样。\n\n曲谱上音符旁边的小数字就是指法。"),
-                InfoStep("放好右手", "拇指放在中央 C，其余四指依次放在 D、E、F、G。\n\n手像轻轻握着一个球：手指自然弯曲，用指尖触键，手腕放平。", right(60 to "1", 62 to "2", 64 to "3", 65 to "4", 67 to "5")),
-                PlayStep("上行和下行", "每个手指弹一下，从拇指到小指，再回来。", R) {
+                InfoStep("手指编号", "拇指是 1，食指 2，中指 3，无名指 4，小指 5。左右手都一样。", picture = Picture.RIGHT_FINGERS),
+                InfoStep("放好右手", "拇指放在中央 C，其余四指依次放在 D、E、F、G。每个手指管一个键，弹的时候手不用移动。", right(60 to "1", 62 to "2", 64 to "3", 65 to "4", 67 to "5")),
+                PlayStep("上行和下行", "每个手指弹一下，从拇指到小指，再回来。", R, view = PlayView.FALL) {
                     Melody.score("五指练习", "C4@1/4 D4@2 E4@3 F4@4 | G4@5/1 | G4@5/4 F4@4 E4@3 D4@2 | C4@1/1", qpm = 72.0)
                 },
             )),
             Lesson("right-2", "第一首曲子", "用三个手指弹《热十字面包》", listOf(
-                InfoStep("只用三个音", "这首曲子只有 E、D、C 三个音，用 3、2、1 指。\n\n弹的时候眼睛看曲谱，尽量不看手。", right(60 to "1", 62 to "2", 64 to "3")),
-                PlayStep("热十字面包", "应用会等你弹对才往下走，不用着急。", R, score = song("buns")),
-                PlayStep("跟着节拍弹", "这次节拍不会停下来等你。先听一小节预备拍，再开始。", R, PracticeMode.TEMPO, passPercent = 70, score = song("buns")),
+                InfoStep("只用三个音", "这首曲子只有 E、D、C 三个音，用 3、2、1 指。\n\n眼睛尽量看屏幕，手放好后不用一直低头找键。", right(60 to "1", 62 to "2", 64 to "3")),
+                PlayStep("热十字面包", "应用会等你弹对才往下走，不用着急。", R, view = PlayView.FALL, score = song("buns")),
+                PlayStep("跟着节拍弹", "这次节拍不会停下来等你。先听一小节预备拍，再开始。", R, PracticeMode.TEMPO, passPercent = 70, view = PlayView.FALL, speed = 0.8, score = song("buns")),
             )),
             Lesson("right-3", "玛丽有只小羊羔", "用到小指，弹完一首完整的旋律", listOf(
-                PlayStep("慢慢弹对", "第 4 小节要用小指弹 G，手的位置不用移动。", R, score = song("mary")),
-                PlayStep("跟着节拍弹", "保持均匀，弹错了也不要停。", R, PracticeMode.TEMPO, passPercent = 70, score = song("mary")),
+                PlayStep("慢慢弹对", "第 4 小节要用小指弹 G，手的位置不用移动。", R, view = PlayView.FALL, score = song("mary")),
+                PlayStep("跟着节拍弹", "保持均匀，弹错了也不要停。", R, PracticeMode.TEMPO, passPercent = 70, view = PlayView.FALL, speed = 0.8, score = song("mary")),
             )),
         )),
         LessonUnit("认识五线谱", listOf(
@@ -80,11 +105,14 @@ object Lessons {
                 InfoStep("从中央 C 往上", "中央 C 在五线谱下面，自己带一条短线。往上依次是 D、E、F、G。", right(60 to "C", 62 to "D", 64 to "E", 65 to "F", 67 to "G"), listOf(60, 62, 64, 65, 67)),
                 ReadNotesStep("看谱找键", listOf(60, 62, 64, 65, 67), 10, hints = true),
                 ReadNotesStep("不看提示", listOf(60, 62, 64, 65, 67), 12),
+                PlayStep("老朋友，新样子", "这是你弹过的《热十字面包》。上面是五线谱，下面是下落的色块，对照着看。", R, view = PlayView.BOTH, score = song("buns")),
+                PlayStep("只看五线谱", "这次去掉色块，只看五线谱弹同一首曲子。", R, score = song("buns")),
             )),
             Lesson("staff-2", "高音谱表的更多音", "认出中央 C 到高音 C", listOf(
                 InfoStep("继续往上", "G 上面依次是 A、B、C。\n\n记忆方法：四个间从下往上是 F、A、C、E。", staff = listOf(65, 69, 72, 76)),
                 ReadNotesStep("F 到 C", listOf(65, 67, 69, 71, 72), 10, hints = true),
                 ReadNotesStep("整个八度", listOf(60, 62, 64, 65, 67, 69, 71, 72), 16),
+                PlayStep("看谱弹：小蜜蜂", "没弹过的曲子，试着直接看五线谱。先找到第一个音 G，用小指。", R, score = song("bee")),
             )),
             Lesson("staff-3", "低音谱号", "认出 C 到中央 C", listOf(
                 InfoStep("左手的谱表", "低音谱号的两个点夹着第四条线，这条线上的音是 F。\n\n中央 C 在低音谱表上面，同样带一条短线。", staff = listOf(53, 60)),
@@ -94,20 +122,20 @@ object Lessons {
         )),
         LessonUnit("节奏", listOf(
             Lesson("rhythm-1", "四分、二分和全音符", "按正确的长短弹奏", listOf(
-                InfoStep("音符的长短", "以四分音符为一拍：\n\n• 四分音符，实心带杆：1 拍\n• 二分音符，空心带杆：2 拍\n• 全音符，空心无杆：4 拍"),
+                InfoStep("音符的长短", "以四分音符为一拍：\n\n• 四分音符，实心带杆：1 拍\n• 二分音符，空心带杆：2 拍\n• 全音符，空心无杆：4 拍", picture = Picture.NOTE_VALUES),
                 PlayStep("敲节奏", "这一步只看时机。用任意一个键跟着节拍敲。", R, PracticeMode.TEMPO, anyPitch = true, passPercent = 75) {
                     Melody.score("节奏练习", "C4/4 C4 C4 C4 | C4/2 C4 | C4/4 C4 C4/2 | C4/1 | C4/2 C4/4 C4 | C4/1", qpm = 76.0)
                 },
             )),
             Lesson("rhythm-2", "八分音符", "一拍弹两下", listOf(
-                InfoStep("一拍分两半", "八分音符是半拍，两个连在一起时用一条横杠相连。\n\n数拍子时念“一 和 二 和”，八分音符落在每个字上。"),
+                InfoStep("一拍分两半", "八分音符是半拍，两个连在一起时用一条横杠相连。\n\n数拍子时念“一 和 二 和”，八分音符落在每个字上。", picture = Picture.EIGHTHS),
                 PlayStep("敲节奏", "用任意一个键跟着敲。", R, PracticeMode.TEMPO, anyPitch = true, passPercent = 75) {
                     Melody.score("节奏练习", "C4/4 C4 C4/8 C4 C4/4 | C4/8 C4 C4 C4 C4/2 | C4/4 C4/8 C4 C4/4 C4/8 C4 | C4/1", qpm = 76.0)
                 },
                 PlayStep("两只老虎", "第 5、6 小节是八分音符，第 7 小节拇指要伸到低音 G。", R, score = song("tigers")),
             )),
             Lesson("rhythm-3", "附点与三拍子", "掌握附点四分音符", listOf(
-                InfoStep("附点", "音符右边的小圆点让它延长一半。附点四分音符是一拍半，后面常跟一个八分音符，正好凑满两拍。"),
+                InfoStep("附点", "音符右边的小圆点让它延长一半。附点四分音符是一拍半，后面常跟一个八分音符，正好凑满两拍。", picture = Picture.DOTTED),
                 PlayStep("敲节奏", "第一个音要撑满一拍半。", R, PracticeMode.TEMPO, anyPitch = true, passPercent = 75) {
                     Melody.score("节奏练习", "C4/4. C4/8 C4/2 | C4/4. C4/8 C4/4 C4 | C4/4 C4 C4/4. C4/8 | C4/1", qpm = 72.0)
                 },
@@ -118,7 +146,8 @@ object Lessons {
         )),
         LessonUnit("左手", listOf(
             Lesson("left-1", "左手的五个手指", "左手五指放在 C 到 G 上", listOf(
-                InfoStep("放好左手", "左手小指放在中央 C 往左数的第一个 C 上，拇指落在 G。\n\n注意左右手是镜像：左手的 5 指在最左边。", left(48 to "5", 50 to "4", 52 to "3", 53 to "2", 55 to "1")),
+                InfoStep("左手的编号", "左右手是镜像的：左手的 1 指在右边，5 指在左边。", picture = Picture.LEFT_FINGERS),
+                InfoStep("放好左手", "左手小指放在中央 C 往左数的第一个 C 上，拇指落在 G。", left(48 to "5", 50 to "4", 52 to "3", 53 to "2", 55 to "1")),
                 PlayStep("上行和下行", "从小指到拇指，再回来。", R) {
                     Melody.score("左手五指练习", "C3@5/4 D3@4 E3@3 F3@2 | G3@1/1 | G3@1/4 F3@2 E3@3 D3@4 | C3@5/1", qpm = 72.0)
                 },
@@ -129,7 +158,7 @@ object Lessons {
                 },
             )),
             Lesson("left-3", "两手轮流", "看两行谱表，两手交替弹", listOf(
-                InfoStep("大谱表", "钢琴曲谱由两行组成，用大括号连在一起。上面一行通常用右手，下面一行用左手。\n\n蓝色表示右手，橙色表示左手。", left(48 to "左") + right(60 to "右")),
+                InfoStep("大谱表", "钢琴曲谱由两行组成，用大括号连在一起。上面一行通常用右手，下面一行用左手。\n\n蓝色表示右手，橙色表示左手。", left(48 to "左") + right(60 to "右"), picture = Picture.GRAND_STAFF),
                 PlayStep("一问一答", "右手弹两小节，左手接着弹两小节。") {
                     Melody.score("一问一答", "C4@1/4 D4 E4 F4 | G4/1 | R/1 | R/1 | G4/4 F4 E4 D4 | C4/1 | R/1 | R/1",
                         "R/1 | R/1 | C3@5/4 D3 E3 F3 | G3/1 | R/1 | R/1 | G3/4 F3 E3 D3 | C3/1", qpm = 76.0)
@@ -141,11 +170,16 @@ object Lessons {
                 PlayStep("先练左手", "应用会替你弹右手。", L, score = { easyOde() }),
                 PlayStep("两手一起", "左手的长音要按住，直到下一个音。", score = { easyOde() }),
             )),
+            Lesson("both-bee", "小蜜蜂", "左手换音时，右手不停", listOf(
+                PlayStep("左手", "只有两个音，用小指和拇指。应用会替你弹右手。", L, score = song("bee")),
+                PlayStep("两手一起", "左手每小节弹一次，和右手第一个音同时落下。", score = song("bee")),
+                PlayStep("跟着节拍弹", "放慢到 70%，保持不停。", mode = PracticeMode.TEMPO, passPercent = 70, speed = 0.7, score = song("bee")),
+            )),
             Lesson("both-2", "小星星", "两手配合完成一首曲子", listOf(
                 PlayStep("右手", "第 1 小节从 C 跳到 G，用 4 指，这样后面的 A 才够得到。", R, score = song("twinkle")),
                 PlayStep("左手", "应用会替你弹右手。", L, score = song("twinkle")),
                 PlayStep("两手一起", "先慢慢弹对。", score = song("twinkle")),
-                PlayStep("跟着节拍弹", "左手每次落下都和右手对齐。", mode = PracticeMode.TEMPO, passPercent = 70, score = song("twinkle")),
+                PlayStep("跟着节拍弹", "左手每次落下都和右手对齐。", mode = PracticeMode.TEMPO, passPercent = 70, speed = 0.7, score = song("twinkle")),
             )),
             Lesson("both-3", "欢乐颂", "左手弹双音，注意附点节奏", listOf(
                 PlayStep("右手", "第 4 小节是附点节奏。", R, score = song("ode")),

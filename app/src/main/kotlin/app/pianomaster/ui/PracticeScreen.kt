@@ -2,11 +2,8 @@ package app.pianomaster.ui
 
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,12 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BackHand
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
@@ -41,19 +41,19 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Switch
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,7 +62,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,61 +78,31 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pianomaster.Container
 import app.pianomaster.data.FingerMode
+import app.pianomaster.data.HintMode
 import app.pianomaster.data.PieceProgress
 import app.pianomaster.practice.PracticeController
 import app.pianomaster.practice.ScoreEngraver
 import app.pianomaster.score.Hand
 import app.pianomaster.score.Judgement
+import app.pianomaster.score.NextStep
 import app.pianomaster.score.PracticeConfig
 import app.pianomaster.score.PracticeMode
 import app.pianomaster.score.RunResult
 import app.pianomaster.score.Score
 import app.pianomaster.score.Timeline
-import app.pianomaster.score.content.Songs
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 enum class ScoreViewMode(val label: String) { STAFF("五线谱"), FALL("下落"), BOTH("两者") }
 
-private sealed interface Load {
-    data object Busy : Load
-    class Done(val title: String, val score: Score, val timeline: Timeline) : Load
-    class Failed(val message: String) : Load
-}
-
+/** 自由练习：全部开关都在手边。 */
 @Composable
-fun PracticeRoute(app: Container, id: String, back: () -> Unit) {
-    val load by produceState<Load>(Load.Busy, id) {
-        value = withContext(Dispatchers.Default) {
-            try {
-                val item = app.library.items.value.firstOrNull { it.id == id }
-                val builtin = Songs.find(id)
-                val score = when {
-                    item != null -> app.library.load(item)
-                    builtin != null -> builtin.build()
-                    else -> return@withContext Load.Failed("找不到这首曲子")
-                }
-                score.engravingXml                                  // 提前在后台生成
-                Load.Done(item?.title ?: builtin!!.title, score, Timeline.of(score))
-            } catch (e: Exception) {
-                android.util.Log.e("Practice", "打开失败", e)
-                Load.Failed(e.message ?: "打开失败")
-            }
-        }
+fun PracticeRoute(app: Container, id: String, back: () -> Unit) = WithPiece(app, id, back) { p ->
+    val hints = app.settings.value.hints
+    val c = rememberController(app, p.score, p.timeline, id, PracticeConfig(PracticeMode.WAIT, speed = app.progress.value.pieces[id]?.speed ?: 1.0), hints = hints)
+    DisposableEffect(c) {
+        onDispose { app.progress.update { s -> s.copy(pieces = s.pieces + (id to (s.pieces[id] ?: PieceProgress()).copy(speed = c.speed))) } }
     }
-    when (val l = load) {
-        Load.Busy -> Center { CircularProgressIndicator() }
-        is Load.Failed -> Center { Text(l.message); Spacer(Modifier.height(12.dp)); Button(back) { Text("返回") } }
-        is Load.Done -> {
-            val speed = app.progress.value.pieces[id]?.speed ?: 1.0
-            val c = rememberController(app, l.score, l.timeline, id, PracticeConfig(PracticeMode.WAIT, speed = speed))
-            DisposableEffect(c) {
-                onDispose { app.progress.update { p -> p.copy(pieces = p.pieces + (id to (p.pieces[id] ?: PieceProgress()).copy(speed = c.speed))) } }
-            }
-            PracticeScreen(app, c, l.title, back)
-        }
-    }
+    PracticeScreen(app, c, p.title, back)
 }
 
 @Composable
@@ -141,8 +110,10 @@ fun Center(content: @Composable androidx.compose.foundation.layout.ColumnScope.(
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally, content)
 
 @Composable
-fun rememberController(app: Container, score: Score, timeline: Timeline, pieceId: String?, config: PracticeConfig): PracticeController {
-    val c = remember(score) { PracticeController(app, score, timeline, pieceId, config) }
+fun rememberController(
+    app: Container, score: Score, timeline: Timeline, pieceId: String?, config: PracticeConfig, range: IntRange? = null, hints: HintMode = HintMode.ALWAYS,
+): PracticeController {
+    val c = remember(score) { PracticeController(app, score, timeline, pieceId, config, range, hints) }
     DisposableEffect(c) { onDispose { c.close() } }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { c.pause() }
     return c
@@ -153,7 +124,9 @@ fun rememberController(app: Container, score: Score, timeline: Timeline, pieceId
 fun ScorePane(app: Container, c: PracticeController, modifier: Modifier = Modifier, onTap: (Int) -> Unit) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val scale = settings.scoreScale
-    LaunchedEffect(c, settings.fingers) { app.engraver.show(c.score, c.timeline, scale, c.fingersFor(settings.fingers)) }
+    LaunchedEffect(c, settings.fingers, settings.namesOnScore, settings.naming) {
+        app.engraver.show(c, c.score, c.timeline, scale, c.fingersFor(settings.fingers), if (settings.namesOnScore) c.namesFor(settings.naming) else emptyMap())
+    }
     LaunchedEffect(scale) { app.engraver.zoom(scale) }
     DisposableEffect(c, onTap) { app.engraver.onTapMeasure = onTap; onDispose { app.engraver.onTapMeasure = null } }
     val state = app.engraver.state
@@ -168,18 +141,6 @@ fun ScorePane(app: Container, c: PracticeController, modifier: Modifier = Modifi
     }
 }
 
-/** 练习时隐藏状态栏，把高度留给曲谱；从屏幕顶部下滑仍可临时调出。 */
-@Composable
-fun HideStatusBar() {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars.hide(WindowInsetsCompat.Type.statusBars())
-        onDispose { bars.show(WindowInsetsCompat.Type.statusBars()) }
-    }
-}
-
 @Composable
 private fun PracticeScreen(app: Container, c: PracticeController, title: String, back: () -> Unit) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
@@ -189,7 +150,9 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
     val notes = c.timeline.notes
     val layout = rememberLayout(notes.minOf { it.midi }, notes.maxOf { it.midi })
     BackHandler { back() }
-    HideStatusBar()
+    // 刚进来或换了方式时，用一句话说明现在是怎么回事
+    var tip by remember { mutableStateOf(false) }
+    LaunchedEffect(c.mode) { tip = true; delay(3500); tip = false }
 
     fun endPick() { picking = false; pickStart = null; app.engraver.run("pm.setPick(null)") }
     val tap: (Int) -> Unit = { m ->
@@ -213,7 +176,7 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                     if (!short && c.score.composer.isNotEmpty()) Text(c.score.composer.lines().first(), style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1)
                 }
                 if (wide) Spacer(Modifier.width(16.dp))
-                Segments(PracticeMode.entries, c.mode, { when (it) { PracticeMode.LISTEN -> "试听"; PracticeMode.WAIT -> "等待"; PracticeMode.TEMPO -> "跟拍" } }) { c.changeMode(it) }
+                Segments(PracticeMode.entries, c.mode, ::modeName) { c.changeMode(it) }
                 if (wide) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(12.dp))
                 if (wide) Segments(ScoreViewMode.entries, view, { it.label }) { view = it }
                 if (wide) { Spacer(Modifier.width(12.dp)); MidiChip(app) }
@@ -225,8 +188,7 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                         FeedbackLabel(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
                     }
                     Controls(
-                        c, picking, settings.fingers, { f -> app.settings.update { it.copy(fingers = f) } },
-                        zoom = if (view == ScoreViewMode.FALL) null else { d -> app.settings.update { it.copy(scoreScale = (it.scoreScale + d).coerceIn(30, 100)) } },
+                        app, c, picking, onScore = view != ScoreViewMode.FALL,
                         onLoop = {
                             if (picking) endPick() else if (c.loop != null) c.changeLoop(null)
                             else { c.pause(); if (view == ScoreViewMode.FALL) view = ScoreViewMode.STAFF; picking = true }
@@ -238,20 +200,40 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                 Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (picking) Banner(if (pickStart == null) "点选循环的第一个小节" else "再点选最后一个小节", Modifier) { endPick() }
                     else if (c.loop != null) LoopBanner(c, Modifier)
+                    else if (tip && c.result == null) Surface(Modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Ink.copy(alpha = 0.92f), Color.White) { Text(modeTip(c.mode), Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
                     if (view == ScoreViewMode.FALL) FeedbackLabel(c, Modifier.padding(top = 72.dp))
                 }
-                if (c.countdown > 0 && c.playing) Text("${c.countdown}", Modifier.align(Alignment.Center), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = Palette.Right)
+                if (c.countdown > 0 && c.playing) CountIn(c.countdown, Modifier.align(Alignment.Center))
                 c.result?.let { ResultCard(it, c, Modifier.align(Alignment.Center)) { c.result = null } }
             }
-            PianoKeyboard(layout, c.keys, Modifier.fillMaxWidth().height(if (short) 92.dp else 148.dp), settings.showNoteNames, settings.fingers != FingerMode.OFF, onDown = c::touchDown, onUp = c::touchUp)
+            PianoKeyboard(layout, c.keys, Modifier.fillMaxWidth().height(if (short) 92.dp else 148.dp), settings.showNoteNames, settings.fingers != FingerMode.OFF, naming = settings.naming, onDown = c::touchDown, onUp = c::touchUp)
         }
     }
 }
 
+fun modeName(m: PracticeMode) = when (m) { PracticeMode.LISTEN -> "试听"; PracticeMode.WAIT -> "等待"; PracticeMode.TEMPO -> "跟拍" }
+
+private fun modeTip(m: PracticeMode) = when (m) {
+    PracticeMode.LISTEN -> "试听：应用弹给你听"
+    PracticeMode.WAIT -> "等待：弹对了才往下走，不计时间"
+    PracticeMode.TEMPO -> "跟拍：节拍不停，按准确度和时机评分"
+}
+
+/** 分段选择。每段按文字宽度排，不像系统组件那样强制等宽而截断文字。 */
 @Composable
-fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = SingleChoiceSegmentedButtonRow {
-    items.forEachIndexed { i, t ->
-        SegmentedButton(t == selected, { if (t != selected) onSelect(t) }, SegmentedButtonDefaults.itemShape(i, items.size), icon = {}) { Text(label(t), maxLines = 1, softWrap = false) }
+fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Surface(
+    Modifier.selectableGroup(), shape = CircleShape, color = Color.White, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+) {
+    Row(Modifier.height(40.dp)) {
+        items.forEachIndexed { i, t ->
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+            val on = t == selected
+            Box(
+                Modifier.fillMaxHeight().background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { if (!on) onSelect(t) }.padding(horizontal = 16.dp),
+                Alignment.Center,
+            ) { Text(label(t), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
+        }
     }
 }
 
@@ -290,7 +272,9 @@ private fun FeedbackLabel(c: PracticeController, modifier: Modifier) {
 }
 
 @Composable
-private fun Controls(c: PracticeController, picking: Boolean, fingers: FingerMode, onFingers: (FingerMode) -> Unit, zoom: ((Int) -> Unit)?, onLoop: () -> Unit) {
+private fun Controls(app: Container, c: PracticeController, picking: Boolean, onScore: Boolean, onLoop: () -> Unit) {
+    val s = app.settings.collectSettings()
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -307,13 +291,28 @@ private fun Controls(c: PracticeController, picking: Boolean, fingers: FingerMod
         Toggle(picking || c.loop != null, "循环", Icons.Rounded.Repeat, onLoop)
         if (c.loop != null && c.mode == PracticeMode.TEMPO) Toggle(c.autoSpeedUp, "达标提速", Icons.Rounded.TrendingUp) { c.toggleAutoSpeedUp() }
         Toggle(c.metronome, "节拍器", Icons.Rounded.Timer) { c.toggleMetronome() }
-        if (c.mode == PracticeMode.WAIT) Toggle(c.showHints, "琴键提示", Icons.Rounded.Lightbulb) { c.toggleHints() }
-        FilterChip(fingers != FingerMode.OFF, { onFingers(FingerMode.entries[(fingers.ordinal + 1) % 3]) }, { Text("指法：${fingers.label}") }, leadingIcon = { Icon(Icons.Rounded.BackHand, null, Modifier.size(18.dp)) }, modifier = Modifier.height(40.dp))
-        if (zoom != null) Row {
-            IconButton({ zoom(-6) }) { Icon(Icons.Rounded.ZoomOut, "缩小曲谱", tint = Palette.Muted) }
-            IconButton({ zoom(6) }) { Icon(Icons.Rounded.ZoomIn, "放大曲谱", tint = Palette.Muted) }
+        Box {
+            Toggle(false, "显示", Icons.Rounded.Tune) { menu = true }
+            DropdownMenu(menu, { menu = false }) {
+                Column(Modifier.width(390.dp).padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Option("琴键提示", "等待方式下亮出该按的键") { Segments(HintMode.entries, s.hints, { it.label }) { v -> app.settings.update { it.copy(hints = v) }; c.changeHints(v) } }
+                    Option("推荐指法", null) { Segments(FingerMode.entries, s.fingers, { it.label }) { v -> app.settings.update { it.copy(fingers = v) } } }
+                    if (onScore) Option("音符旁标音名", null) { Switch(s.namesOnScore, { v -> app.settings.update { it.copy(namesOnScore = v) } }) }
+                    if (onScore) Option("曲谱大小", null) {
+                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale - 6).coerceAtLeast(30)) } }) { Icon(Icons.Rounded.ZoomOut, "缩小曲谱") }
+                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale + 6).coerceAtMost(100)) } }) { Icon(Icons.Rounded.ZoomIn, "放大曲谱") }
+                    }
+                }
+            }
         }
+        if (c.mode != PracticeMode.WAIT) BeatDots(c)
     }
+}
+
+@Composable
+private fun Option(title: String, note: String?, control: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Text(title); note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Muted) } }
+    control()
 }
 
 @Composable
@@ -335,18 +334,14 @@ private fun ResultCard(r: RunResult, c: PracticeController, modifier: Modifier, 
                 Spacer(Modifier.width(16.dp))
                 Stars(r.stars)
             }
-            val timing = if (c.mode == PracticeMode.TEMPO) when {
-                r.early > r.late * 2 && r.early > r.expected / 10 -> "整体偏早，试着多听节拍器"
-                r.late > r.early * 2 && r.late > r.expected / 10 -> "整体偏晚，可以先降低速度"
-                else -> null
-            } else null
             Text(buildList {
                 add("弹对 ${r.hit}/${r.expected}")
                 if (r.wrong > 0) add("错音 ${r.wrong}")
                 if (c.mode == PracticeMode.TEMPO) { add("准时 ${r.perfect}"); add("偏早 ${r.early}"); add("偏晚 ${r.late}") }
                 add("速度 ${Math.round(r.speed * 100)}%")
             }.joinToString("　"), color = Palette.Muted)
-            timing?.let { Text(it, fontWeight = FontWeight.Medium) }
+            val next = remember(r) { NextStep.after(r, c.mode) { c.score.measures[it].number } }
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) { Text(next.advice, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontWeight = FontWeight.Medium) }
             if (r.measures.size > 1) {
                 Text("各小节准确率，点一下可以单独练", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), maxLines = 5) {
@@ -361,7 +356,15 @@ private fun ResultCard(r: RunResult, c: PracticeController, modifier: Modifier, 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(dismiss) { Text("关闭") }
                 OutlinedButton({ dismiss(); c.restart(); c.play() }) { Text("再来一遍") }
-                r.weakest()?.let { w -> Button({ c.practiceWeakSpot(w) }) { Text("练薄弱小节") } }
+                when (next) {
+                    is NextStep.FixMeasures -> Button({ c.practiceWeakSpot(next.written) }) { Text("练这几小节") }
+                    is NextStep.SlowDown -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text(if (next.speed < r.speed) "放慢到 ${Math.round(next.speed * 100)}%" else "再试一次") }
+                    is NextStep.SpeedUp -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text("试试 ${Math.round(next.speed * 100)}%") }
+                    is NextStep.TryTempo -> Button({ dismiss(); c.changeMode(PracticeMode.TEMPO); c.changeSpeed(next.speed); c.play() }) { Text("跟拍 ${Math.round(next.speed * 100)}%") }
+                    is NextStep.BackToWait -> Button({ dismiss(); c.changeMode(PracticeMode.WAIT) }) { Text("回到等待方式") }
+                    is NextStep.NothingHeard -> LocalOpenConnect.current.let { open -> Button(open) { Text("检查连接") } }
+                    is NextStep.Done -> Unit
+                }
             }
         }
     }

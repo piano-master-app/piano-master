@@ -12,13 +12,17 @@ import androidx.compose.runtime.setValue
 import app.pianomaster.Container
 import app.pianomaster.audio.PianoSynth
 import app.pianomaster.data.FingerMode
+import app.pianomaster.data.HintMode
+import app.pianomaster.data.markPlan
 import app.pianomaster.data.addPractice
 import app.pianomaster.data.saveResult
 import app.pianomaster.midi.KeyListener
 import app.pianomaster.score.Fingering
 import app.pianomaster.score.Hand
 import app.pianomaster.score.Judgement
+import app.pianomaster.score.Naming
 import app.pianomaster.score.PerfNote
+import app.pianomaster.score.PlanItem
 import app.pianomaster.score.PracticeConfig
 import app.pianomaster.score.PracticeMode
 import app.pianomaster.score.PracticeSession
@@ -55,6 +59,9 @@ class PracticeController(
     val timeline: Timeline,
     private val pieceId: String?,
     initial: PracticeConfig,
+    /** 只练曲谱上的这几个小节，弹一遍就结束；分步学习用。 */
+    private val range: IntRange? = null,
+    hints: HintMode = HintMode.ALWAYS,
 ) : KeyListener {
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("practice", Process.THREAD_PRIORITY_URGENT_AUDIO).apply { start() }
@@ -68,7 +75,12 @@ class PracticeController(
     var loop by mutableStateOf<IntRange?>(null); private set
     var metronome by mutableStateOf(false); private set
     var autoSpeedUp by mutableStateOf(false); private set
-    var showHints by mutableStateOf(true); private set
+    var hintMode by mutableStateOf(hints); private set
+    /** 现在是第几拍、每小节几拍；0 表示还没开始。 */
+    var beat by mutableIntStateOf(0); private set
+    var beatsPerMeasure by mutableIntStateOf(4); private set
+    /** 试听完整放完的次数。 */
+    var listened by mutableIntStateOf(0); private set
     var playing by mutableStateOf(false); private set
     var countdown by mutableIntStateOf(0); private set
     var result by mutableStateOf<RunResult?>(null)
@@ -83,10 +95,13 @@ class PracticeController(
     private var session = PracticeSession(timeline, config())
     private var lastNanos = 0L
     private var shownCursor = -2
+    private var shownCounting = false
     private var shownMeasure = -1
     private var shownExpect = ""
     private var shownHints: List<PerfNote> = emptyList()
     @Volatile private var running = false
+    @Volatile private var stepSince = 0L
+    private var stuckShown = false
     private val visited = HashSet<Int>()
     private var practiced = 0.0
     private var lastInputAt = 0L
@@ -100,11 +115,13 @@ class PracticeController(
     init {
         app.midi.addListener(this)
         position = session.position
+        // 不显示五线谱时不会有 onScoreReady，第一组该按的键要在这里就亮出来
+        refresh()
     }
 
     private fun config() = PracticeConfig(
-        mode = mode, hands = hands, speed = speed, loop = loop?.let(::playedRange), from = startMeasure,
-        countInBeats = if (mode == PracticeMode.TEMPO) timeline.measures[startMeasure].written.let { (it.nominal / it.beatTicks).coerceIn(2, 4) } else 0,
+        mode = mode, hands = hands, speed = speed, loop = (loop ?: range)?.let(::playedRange), once = loop == null && range != null, from = startMeasure,
+        countInBeats = if (mode == PracticeMode.TEMPO) timeline.measures[(loop ?: range)?.let { playedRange(it).first } ?: startMeasure].written.let { (it.nominal / it.beatTicks).coerceIn(2, 4) } else 0,
         autoSpeedUp = autoSpeedUp, targetSpeed = 1.0, anyPitch = anyPitch,
         latencyMs = app.settings.value.latencyMs.toDouble(),
     )
@@ -115,6 +132,9 @@ class PracticeController(
         val b = (a until timeline.measures.size).firstOrNull { timeline.measures[it].written.index == r.last } ?: a
         return a..b
     }
+
+    /** 要标在音符旁的音名。 */
+    fun namesFor(naming: Naming): Map<String, String> = timeline.notes.flatMap { n -> n.ids.map { it to naming.of(n.midi) } }.toMap()
 
     /** 要画到曲谱上的推荐指法：音符 id → 手指。反复演奏的同一个音只取第一次。 */
     fun fingersFor(mode: FingerMode): Map<String, Int> {
@@ -135,25 +155,27 @@ class PracticeController(
             shownCursor = -2; shownMeasure = -1; shownExpect = ""; shownHints = emptyList(); visited.clear(); marks.clear()
             keys.clear()
         }
-        result = null; lastLoop = null; loopCount = 0; feedback = null
-        app.engraver.run("pm.clearMarks();pm.expect([],[]);pm.setWeak([]);")
+        result = null; lastLoop = null; loopCount = 0; feedback = null; beat = 0
+        draw("pm.clearMarks();pm.expect([],[]);pm.setWeak([]);")
         refresh()
     }
 
     fun changeMode(m: PracticeMode) = rebuild { mode = m }
-    fun changeHands(h: Set<Hand>) = rebuild { hands = h; app.engraver.run("pm.setDim(${dimIndex(h)})") }
+    fun changeHands(h: Set<Hand>) = rebuild { hands = h; draw("pm.setDim(${dimIndex(h)})") }
     private fun dimIndex(h: Set<Hand>) = when { h.size == 2 || usedHands.size < 2 -> "null"; Hand.RIGHT in h -> "1"; else -> "0" }
 
     fun changeLoop(r: IntRange?) = rebuild {
         loop = r; startMeasure = 0
-        app.engraver.run(if (r == null) "pm.setLoop(null)" else "pm.setLoop(${r.first},${r.last});pm.toMeasure(${r.first})")
+        draw(if (r == null) bandForRange() else "pm.setLoop(${r.first},${r.last});pm.toMeasure(${r.first})")
     }
+
+    private fun bandForRange() = if (range == null || range.count() >= score.measures.size) "pm.setLoop(null)" else "pm.setLoop(${range.first},${range.last})"
 
     fun startFrom(written: Int) = rebuild {
         startMeasure = timeline.measures.indexOfFirst { it.written.index == written }.coerceAtLeast(0)
     }
 
-    fun restart() = rebuild { startMeasure = 0; app.engraver.run("pm.toMeasure(${loop?.first ?: 0})") }
+    fun restart() = rebuild { startMeasure = 0; draw("pm.toMeasure(${loop?.first ?: range?.first ?: 0})") }
 
     fun changeSpeed(s: Double) {
         speed = (Math.round(s * 100) / 100.0).coerceIn(0.2, 1.5)
@@ -161,7 +183,7 @@ class PracticeController(
     }
 
     fun toggleMetronome() { metronome = !metronome }
-    fun toggleHints() { showHints = !showHints; refresh() }
+    fun changeHints(m: HintMode) { hintMode = m; refresh() }
     fun toggleAutoSpeedUp() = rebuild { autoSpeedUp = !autoSpeedUp }
 
     fun practiceWeakSpot(r: IntRange) {
@@ -176,9 +198,11 @@ class PracticeController(
             shownCursor = -2; shownExpect = ""
             for ((cls, ids) in marks.entries.groupBy({ it.value }, { it.key })) js.append("pm.mark([${ids.joinToString(",") { "'$it'" }}],'$cls');")
         }
-        app.engraver.run("pm.setDim(${dimIndex(hands)});" + (loop?.let { "pm.setLoop(${it.first},${it.last});" } ?: ""))
+        draw("pm.setDim(${dimIndex(hands)});" + (loop?.let { "pm.setLoop(${it.first},${it.last})" } ?: bandForRange()) + ";pm.toMeasure(${loop?.first ?: range?.first ?: 0})")
         refresh()
     }
+
+    private fun draw(js: String) { if (app.engraver.owner === this) app.engraver.run(js) }
 
     fun toggle() = if (playing) pause() else play()
 
@@ -199,7 +223,7 @@ class PracticeController(
         running = false
         worker.removeCallbacks(ticker)
         silence()
-        app.engraver.run("pm.freeze()")
+        draw("pm.freeze()")
         flushPracticeTime()
     }
 
@@ -219,7 +243,8 @@ class PracticeController(
     private fun flushPracticeTime() {
         val ms = practiced.toLong()
         practiced = 0.0
-        if (ms > 1000) app.progress.addPractice(pieceId, ms)
+        // 课程里的弹奏没有曲目编号，时间由课程页统一计，这里不重复算
+        if (ms > 1000 && pieceId != null) app.progress.addPractice(pieceId, ms)
     }
 
     // ---- 练习线程 ----
@@ -233,6 +258,7 @@ class PracticeController(
             lastNanos = now
             synchronized(lock) {
                 handle(session.advance(dt))
+                if (hintMode == HintMode.STUCK && mode == PracticeMode.WAIT && stuck() != stuckShown) updateScore()
                 position = session.position
                 val c = session.countInRemaining
                 if (c != countdown) main.post { countdown = c }
@@ -255,7 +281,12 @@ class PracticeController(
                 if (keys.keys[e.note.midi].let { it == KeyState.AUTO_LEFT || it == KeyState.AUTO_RIGHT }) keys.set(e.note.midi, KeyState.NONE)
             }
             is SessionEvent.Pedal -> if (s.playOnInstrument) app.midi.playPedal(e.down) else app.synth.pedal(e.down, PianoSynth.AUTO)
-            is SessionEvent.Click -> if (metronome || session.countInRemaining > 0) app.synth.click(e.downbeat)
+            is SessionEvent.Click -> {
+                val n = if (e.downbeat) 1 else beat + 1
+                val m = timeline.measures.lastOrNull { it.startMs <= session.position + 1 }?.written
+                main.post { beat = n; if (m != null) beatsPerMeasure = m.nominal / m.beatTicks }
+                if (metronome || session.countInRemaining > 0) app.synth.click(e.downbeat)
+            }
             is SessionEvent.Judged -> {
                 val cls = if (e.judgement == Judgement.MISSED) "bad" else "ok"
                 e.note.ids.forEach { marks[it] = cls }
@@ -284,12 +315,13 @@ class PracticeController(
     private fun finish(r: RunResult) {
         pause()
         synchronized(lock) { shownHints = emptyList(); shownExpect = ""; keys.setHints(emptyList()) }
-        app.engraver.run("pm.hideCursor();pm.expect([],[])")
-        if (mode == PracticeMode.LISTEN) { rebuild { startMeasure = 0 }; return }
-        val whole = startMeasure == 0 && hands.containsAll(usedHands)
+        draw("pm.hideCursor();pm.expect([],[])")
+        if (mode == PracticeMode.LISTEN) { rebuild { startMeasure = 0 }; listened++; return }
+        pieceId?.let { app.progress.markPlan(PlanItem.Kind.WARMUP, it) }
+        val whole = startMeasure == 0 && range == null && hands.containsAll(usedHands)
         if (r.hit > 0) pieceId?.let { app.progress.saveResult(it, r, whole) }
         val weak = r.measures.filter { it.expected > 0 && it.accuracy < 0.8 }.joinToString(",") { it.written.toString() }
-        app.engraver.run("pm.setWeak([$weak])")
+        draw("pm.setWeak([$weak])")
         result = r
     }
 
@@ -299,8 +331,12 @@ class PracticeController(
     private fun updateScore() {
         val step = session.cursorStep
         val expected = session.expected()
-        if (step != shownCursor && step in timeline.steps.indices) {
+        // 预备拍期间光标停在第一个音上，数完才开始往前滑
+        val counting = session.countInRemaining > 0
+        if ((step != shownCursor || counting != shownCounting) && step in timeline.steps.indices) {
             shownCursor = step
+            shownCounting = counting
+            stepSince = System.nanoTime()
             val st = timeline.steps[step]
             if (st.measure != shownMeasure) {
                 shownMeasure = st.measure
@@ -312,7 +348,7 @@ class PracticeController(
                     js.append("pm.clearMarks([").append(ids.joinToString(",") { "'$it'" }).append("]);")
                 }
             }
-            val moving = running && mode != PracticeMode.WAIT
+            val moving = running && mode != PracticeMode.WAIT && !counting
             val next = timeline.steps.getOrNull(step + 1)?.timeMs ?: timeline.durationMs
             val ms = if (moving) ((next - maxOf(session.position, st.timeMs)) / speed).coerceAtLeast(0.0).toInt() else 0
             js.append("pm.place(").append(step).append(',').append(ms).append(");")
@@ -322,10 +358,15 @@ class PracticeController(
             val call = "pm.expect(${ids(Hand.RIGHT)},${ids(Hand.LEFT)});"
             if (call != shownExpect) { js.append(call); shownExpect = call }
         }
-        val hints = if (showHints && mode == PracticeMode.WAIT) expected else emptyList()
+        stuckShown = stuck()
+        val hints = if (mode == PracticeMode.WAIT && (hintMode == HintMode.ALWAYS || stuckShown)) expected else emptyList()
         if (hints != shownHints) { keys.setHints(hints); shownHints = hints }
-        if (js.isNotEmpty()) { app.engraver.run(js.toString()); js.setLength(0) }
+        if (js.isNotEmpty()) { draw(js.toString()); js.setLength(0) }
     }
+
+    /** 卡住了：还没开始弹（告诉从哪个键起手）、同一组弹错两次，或停了五秒。 */
+    private fun stuck(): Boolean = hintMode == HintMode.STUCK && mode == PracticeMode.WAIT &&
+        (!running || session.missesOnStep >= 2 || System.nanoTime() - maxOf(stepSince, lastInputAt) > 5_000_000_000L)
 
     // ---- 按键输入 ----
 

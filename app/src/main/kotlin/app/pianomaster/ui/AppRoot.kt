@@ -3,7 +3,11 @@ package app.pianomaster.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +55,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import app.pianomaster.Container
 import app.pianomaster.data.LibraryItem
+import app.pianomaster.score.PlanItem
 import app.pianomaster.score.ScoreFormatException
 import app.pianomaster.score.ScoreImporter
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +109,7 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
                 }
             }
             failures = failed
-            if (done.size == 1 && failed.isEmpty()) nav.navigate("practice/${done[0].id}")
+            if (done.size == 1 && failed.isEmpty()) nav.navigate("piece/${done[0].id}")
             else if (done.isNotEmpty()) { nav.toTab(Tab.LIBRARY.route); snackbar.showSnackbar("已导入 ${done.size} 首曲谱") }
         }
     }
@@ -113,7 +121,9 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         // 练习和课程页占满顶部：状态栏已隐藏，小米平板的窗口控制条也不预留位置，只避开摄像头开孔
-        val insets = if (tab != null || route == null) WindowInsets.safeDrawing
+        val immersive = listOf("lesson/", "stage/", "practice/", "reading", "connect").any { route?.startsWith(it) == true }
+        HideStatusBar(immersive)
+        val insets = if (!immersive) WindowInsets.safeDrawing
         else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).union(WindowInsets.displayCutout)
         Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
             Row(Modifier.fillMaxSize()) {
@@ -124,7 +134,7 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { Routes(app, nav, pick) }
+                    Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalOpenConnect provides { if (route != "connect") nav.navigate("connect") }) { Routes(app, nav, pick) } }
                     if (tab != null && !wide) NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(selected = t == tab, onClick = { nav.toTab(t.route) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) })
@@ -143,24 +153,60 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
     )
 }
 
+/** 弹琴的页面隐藏状态栏，把高度留给曲谱；从屏幕顶部下滑仍可临时调出。 */
+@Composable
+private fun HideStatusBar(hide: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    LaunchedEffect(window, hide) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hide) bars.hide(WindowInsetsCompat.Type.statusBars()) else bars.show(WindowInsetsCompat.Type.statusBars())
+    }
+}
+
 @Composable
 private fun Routes(app: Container, nav: NavHostController, pick: () -> Unit) {
     fun back() { if (!nav.popBackStack()) nav.navigate(Tab.HOME.route) }
-    val open: (String) -> Unit = { nav.navigate("practice/$it") }
+    val piece: (String) -> Unit = { nav.navigate("piece/$it") }
     val lesson: (String) -> Unit = { nav.navigate("lesson/$it") }
-    NavHost(nav, startDestination = Tab.HOME.route) {
-        composable(Tab.HOME.route) { HomeScreen(app, open, lesson, { nav.navigate("reading") }, pick) }
-        composable(Tab.LESSONS.route) { LessonsScreen(app, lesson) { nav.navigate("reading") } }
-        composable(Tab.LIBRARY.route) { LibraryScreen(app, open, pick) }
-        composable(Tab.FREE.route) { FreePlayScreen(app) }
-        composable(Tab.SETTINGS.route) { SettingsScreen(app) }
-        composable("practice/{id}") { PracticeRoute(app, it.arguments?.getString("id").orEmpty(), ::back) }
-        composable("lesson/{id}") { e ->
-            LessonPlayer(app, e.arguments?.getString("id").orEmpty(), ::back) { next ->
-                nav.navigate("lesson/$next") { popUpTo(Tab.LESSONS.route) }
+    val start: (PlanItem) -> Unit = { i ->
+        when (i.kind) {
+            PlanItem.Kind.WARMUP -> nav.navigate("practice/${i.target}")
+            PlanItem.Kind.REVIEW -> nav.navigate("lesson/${i.target}?review=true")
+            PlanItem.Kind.LESSON -> lesson(i.target)
+            PlanItem.Kind.PIECE -> piece(i.target)
+            PlanItem.Kind.READING -> nav.navigate("reading?quick=true")
+        }
+    }
+    NavHost(nav, startDestination = remember { if (app.settings.value.onboarded) Tab.HOME.route else "onboarding" }) {
+        composable("onboarding") {
+            Onboarding(app) { first ->
+                nav.navigate(Tab.HOME.route) { popUpTo("onboarding") { inclusive = true } }
+                first?.let(lesson)
             }
         }
-        composable("reading") { ReadingTrainer(app, ::back) }
+        composable(Tab.HOME.route) { HomeScreen(app, start, piece, { nav.navigate("records") }, { nav.toTab(Tab.LIBRARY.route) }, { nav.toTab(Tab.LESSONS.route) }, pick) }
+        composable(Tab.LESSONS.route) { LessonsScreen(app, lesson) { nav.navigate("reading") } }
+        composable(Tab.LIBRARY.route) { LibraryScreen(app, piece, pick) }
+        composable(Tab.FREE.route) { FreePlayScreen(app) }
+        composable(Tab.SETTINGS.route) { SettingsScreen(app) }
+        composable("records") { ProgressScreen(app, ::back) }
+        composable("connect") { ConnectScreen(app, ::back) }
+        composable("piece/{id}") { e ->
+            val id = e.arguments?.getString("id").orEmpty()
+            PieceScreen(app, id, ::back, { nav.navigate("stage/$id/$it") }) { nav.navigate("practice/$id") }
+        }
+        composable("stage/{id}/{stage}") { e ->
+            val id = e.arguments?.getString("id").orEmpty()
+            StagePlayer(app, id, e.arguments?.getString("stage").orEmpty(), ::back) { next -> nav.navigate("stage/$id/$next") { popUpTo("piece/{id}") } }
+        }
+        composable("practice/{id}") { PracticeRoute(app, it.arguments?.getString("id").orEmpty(), ::back) }
+        composable("lesson/{id}?review={review}", listOf(navArgument("review") { defaultValue = false; type = NavType.BoolType })) { e ->
+            LessonPlayer(app, e.arguments?.getString("id").orEmpty(), e.arguments?.getBoolean("review") == true, ::back) { next ->
+                nav.popBackStack(); lesson(next)
+            }
+        }
+        composable("reading?quick={quick}", listOf(navArgument("quick") { defaultValue = false; type = NavType.BoolType })) { ReadingTrainer(app, it.arguments?.getBoolean("quick") == true, ::back) }
     }
 }
 

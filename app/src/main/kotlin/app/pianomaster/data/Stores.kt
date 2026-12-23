@@ -2,11 +2,19 @@ package app.pianomaster.data
 
 import android.util.AtomicFile
 import android.util.Log
+import app.pianomaster.score.DailyPlan
 import app.pianomaster.score.Difficulty
+import app.pianomaster.score.Learned
+import app.pianomaster.score.LearningPath
+import app.pianomaster.score.Level
+import app.pianomaster.score.Naming
+import app.pianomaster.score.PlanItem
 import app.pianomaster.score.RunResult
 import app.pianomaster.score.Score
 import app.pianomaster.score.ScoreImporter
 import app.pianomaster.score.Timeline
+import app.pianomaster.score.content.Songs
+import app.pianomaster.score.content.recommended
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +64,14 @@ class JsonStore<T>(file: File, private val serializer: KSerializer<T>, default: 
 /** 推荐指法显示多少。曲谱原有的标注始终显示。 */
 enum class FingerMode(val label: String) { OFF("关闭"), KEY("关键处"), ALL("全部") }
 
+enum class Instrument(val label: String, val note: String) {
+    DIGITAL("电钢琴", "自己会出声，用 USB 线连接"),
+    CONTROLLER("MIDI 键盘", "自己没有声音，由平板发声"),
+    NONE("还没有琴", "先用屏幕上的键盘"),
+}
+
+enum class HintMode(val label: String) { ALWAYS("一直"), STUCK("卡住时"), OFF("关闭") }
+
 @Serializable
 data class Settings(
     /** 用平板发出你弹的声音。电钢琴自己会响，接上后默认关闭。 */
@@ -68,7 +84,16 @@ data class Settings(
     val showNoteNames: Boolean = true,
     val fingers: FingerMode = FingerMode.KEY,
     val latencyMs: Int = 0,
-    val dailyGoalMinutes: Int = 20,
+    val dailyGoalMinutes: Int = 15,
+    val onboarded: Boolean = false,
+    val level: Level = Level.ZERO,
+    val instrument: Instrument = Instrument.DIGITAL,
+    val naming: Naming = Naming.LETTER,
+    /** 在五线谱的音符旁标出音名。 */
+    val namesOnScore: Boolean = false,
+    val hints: HintMode = HintMode.STUCK,
+    /** 每日提醒时间，从零点起的分钟数；null 为不提醒。 */
+    val reminderAt: Int? = null,
 )
 
 @Serializable
@@ -95,7 +120,18 @@ data class PieceProgress(
     /** 小节序号 → 最近一次准确率（百分比）。 */
     val measures: Map<Int, Int> = emptyMap(),
     val speed: Double = 1.0,
+    /** 分步学习：台阶 id → 最好成绩；[nextStage] 是下一步的名称，全部完成后为空。 */
+    val stages: Map<String, Int> = emptyMap(),
+    val nextStage: String = "",
+    val learnedAll: Boolean = false,
 )
+
+@Serializable
+data class LearnedLesson(val day: Long, val round: Int = 0)
+
+/** 当天的计划生成后就固定下来，练完一项打一个勾。 */
+@Serializable
+data class TodayPlan(val day: Long, val basis: String, val items: List<PlanItem>, val done: Set<String> = emptySet())
 
 @Serializable
 data class Progress(
@@ -103,6 +139,10 @@ data class Progress(
     val lessons: Map<String, Int> = emptyMap(),
     /** 日期 → 练习毫秒数。 */
     val days: Map<String, Long> = emptyMap(),
+    /** 课程退出时停在第几步。 */
+    val lessonStep: Map<String, Int> = emptyMap(),
+    val learned: Map<String, LearnedLesson> = emptyMap(),
+    val plan: TodayPlan? = null,
 ) {
     fun streak(today: LocalDate = LocalDate.now()): Int {
         var d = if ((days[today.toString()] ?: 0) > 0) today else today.minusDays(1)
@@ -119,6 +159,62 @@ fun JsonStore<Progress>.addPractice(pieceId: String?, ms: Long) = update { p ->
         val old = p.pieces[pieceId] ?: PieceProgress()
         p.copy(days = days, pieces = p.pieces + (pieceId to old.copy(practiceMs = old.practiceMs + ms, lastPlayedAt = System.currentTimeMillis())))
     }
+}
+
+fun Progress.minutesOn(d: LocalDate) = ((days[d.toString()] ?: 0) / 60000).toInt()
+
+fun JsonStore<Progress>.markPlan(kind: PlanItem.Kind, target: String) = update { p ->
+    val plan = p.plan
+    val key = "$kind:$target"
+    if (plan == null || plan.items.none { it.key == key }) p else p.copy(plan = plan.copy(done = plan.done + key))
+}
+
+fun JsonStore<Progress>.finishLesson(id: String, review: Boolean) {
+    update { p ->
+        val today = LocalDate.now().toEpochDay()
+        val old = p.learned[id]
+        val state = when {
+            old == null -> LearnedLesson(today)
+            review && old.day < today -> LearnedLesson(today, old.round + 1)
+            else -> old
+        }
+        p.copy(lessons = p.lessons + (id to 1), learned = p.learned + (id to state), lessonStep = p.lessonStep - id)
+    }
+    markPlan(if (review) PlanItem.Kind.REVIEW else PlanItem.Kind.LESSON, id)
+}
+
+/** 标为已会：跳过课程，但不安排复习。 */
+fun JsonStore<Progress>.skipLesson(id: String, skipped: Boolean) = update { p ->
+    p.copy(lessons = if (skipped) p.lessons + (id to 0) else p.lessons - id, learned = p.learned - id)
+}
+
+fun JsonStore<Progress>.finishStage(piece: String, stage: String, percent: Int, path: LearningPath) = update { p ->
+    val old = p.pieces[piece] ?: PieceProgress()
+    val stages = old.stages + (stage to maxOf(old.stages[stage] ?: 0, percent))
+    val next = path.next(stages.keys)
+    p.copy(pieces = p.pieces + (piece to old.copy(
+        stages = stages, nextStage = next?.let { n -> (path.sections.firstOrNull { s -> n in s.stages }?.let { "第 ${it.index + 1} 段 · " } ?: "") + n.title }.orEmpty(),
+        learnedAll = next == null, lastPlayedAt = System.currentTimeMillis(),
+    )))
+}
+
+/** 今天的计划；日期、起点或时长变了才重新生成。 */
+fun JsonStore<Progress>.ensurePlan(s: Settings, titleOf: (String) -> String?) = update { p ->
+    val today = LocalDate.now().toEpochDay()
+    val basis = "${s.level}/${s.dailyGoalMinutes}"
+    if (p.plan?.day == today && p.plan.basis == basis) return@update p
+    val active = p.pieces.entries.filter { it.value.nextStage.isNotEmpty() }.sortedByDescending { it.value.lastPlayedAt }
+        .mapNotNull { (id, v) -> titleOf(id)?.let { Triple(id, it, v.nextStage) } }
+    val pieces = active.ifEmpty {
+        val finished = p.pieces.filter { it.value.learnedAll || it.value.bestPercent >= 90 }.keys
+        Songs.recommended(p.lessons.keys, finished, s.level).take(1).map { Triple(it.id, it.title, "听一遍") }
+    }
+    val learned = p.learned.map { (id, l) -> Learned(id, l.day, l.round) }
+    // 当天改了时长或起点：做完的留在前面，剩下的时间重新安排
+    val kept = p.plan?.takeIf { it.day == today }?.let { old -> old.items.filter { it.key in old.done } } ?: emptyList()
+    val fresh = DailyPlan.build(s.level, (s.dailyGoalMinutes - kept.sumOf { it.minutes }).coerceAtLeast(5), today, p.lessons.keys, learned, pieces)
+        .filter { i -> kept.none { it.key == i.key } }
+    p.copy(plan = TodayPlan(today, basis, kept + fresh, kept.map { it.key }.toSet()))
 }
 
 fun JsonStore<Progress>.saveResult(pieceId: String, r: RunResult, whole: Boolean) = update { p ->

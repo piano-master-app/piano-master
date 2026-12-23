@@ -9,6 +9,7 @@ g.note.ok, g.note.ok * { fill: var(--ok); color: var(--ok); stroke: var(--ok); }
 g.note.bad, g.note.bad * { fill: var(--bad); color: var(--bad); stroke: var(--bad); }
 g.note.now-r, g.note.now-r * { fill: var(--right); color: var(--right); }
 g.note.now-l, g.note.now-l * { fill: var(--left); color: var(--left); }
+text.name { font-family: sans-serif; font-weight: 600; fill: #8a5a12 !important; stroke: #fffdf8 !important; stroke-width: 60px; paint-order: stroke; }
 g.fing.sug, g.fing.sug * { fill: #6f86b8; color: #6f86b8; }
 g.staff.dim { opacity: .38; }
 #cursor {

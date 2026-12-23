@@ -12,6 +12,8 @@ data class PracticeConfig(
     val speed: Double = 1.0,
     /** 循环范围，演奏顺序中的小节序号，含两端。 */
     val loop: IntRange? = null,
+    /** 只弹一遍 [loop] 范围就结束，不循环。 */
+    val once: Boolean = false,
     /** 从演奏顺序中的第几个小节开始；设了循环时以循环为准。 */
     val from: Int = 0,
     val accompany: Boolean = true,
@@ -82,6 +84,9 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
     private var nextRequired = 0
     private val remaining = HashSet<PerfNote>()
     private var stepClean = true
+    /** 等待模式里，当前这一组音已经弹错几次。用来决定要不要给提示。 */
+    var missesOnStep = 0
+        private set
 
     // 应用负责发声的音，按时间推进
     private val auto: List<PerfNote>
@@ -153,6 +158,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
         remaining.clear()
         required.getOrNull(nextRequired)?.notes?.let(remaining::addAll)
         stepClean = true
+        missesOnStep = 0
     }
 
     private fun written(played: Int) = timeline.measures[played].written.index
@@ -209,6 +215,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
             if (step.notes.any { it.midi == midi }) return
             if (timeline.notes.any { it.grace && it.midi == midi && abs(it.startMs - step.timeMs) < 500 }) return
             stepClean = false
+            missesOnStep++
             wrongBy.merge(written(step.measure), 1, Int::plus)
             out.add(SessionEvent.Wrong(midi, remaining.map { it.midi }))
             return
@@ -297,7 +304,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
         if (pedals.isNotEmpty()) out.add(SessionEvent.Pedal(false))
         collectMissesAtEnd(out)
         val result = result()
-        if (config.loop != null) {
+        if (config.loop != null && !config.once) {
             if (config.autoSpeedUp && config.mode == PracticeMode.TEMPO && result.percent >= 90) {
                 config = config.copy(speed = minOf(config.speed + 0.05, maxOf(config.targetSpeed, config.speed)))
             }

@@ -1,5 +1,7 @@
 package app.pianomaster.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.Composable
@@ -27,9 +29,16 @@ import androidx.compose.ui.unit.sp
 import app.pianomaster.practice.KeyBoardState
 import app.pianomaster.practice.KeyState
 import app.pianomaster.score.Hand
+import app.pianomaster.score.Naming
 
 private val BLACK = booleanArrayOf(false, true, false, true, false, false, true, false, true, false, true, false)
-private val WHITE_NAMES = mapOf(0 to "C", 2 to "D", 4 to "E", 5 to "F", 7 to "G", 9 to "A", 11 to "B")
+/** 手机横放这类很矮的屏幕：琴键变矮、说明收短，把高度留给曲谱。 */
+@Composable
+fun shortScreen() = LocalConfiguration.current.screenHeightDp < 480
+
+@Composable
+fun keyboardHeight() = if (shortScreen()) 116.dp else 168.dp
+
 fun isBlack(midi: Int) = BLACK[midi % 12]
 
 /** 键盘几何：下落音符和键盘共用，保证上下对齐。横坐标以 0..1 表示。 */
@@ -69,7 +78,7 @@ class KeyLayout(val range: IntRange) {
 @Composable
 fun PianoKeyboard(
     layout: KeyLayout, state: KeyBoardState, modifier: Modifier = Modifier,
-    showNames: Boolean = true, showFingers: Boolean = true, labels: Map<Int, String> = emptyMap(),
+    showNames: Boolean = true, showFingers: Boolean = true, labels: Map<Int, String> = emptyMap(), naming: Naming = Naming.LETTER,
     onDown: ((Int) -> Unit)? = null, onUp: ((Int) -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 32)
@@ -97,14 +106,14 @@ fun PianoKeyboard(
     Canvas(modifier.then(touch).semantics { contentDescription = "钢琴键盘" }) {
         state.version
         drawRect(Color(0xFF15181F))
-        for (m in layout.range) if (!isBlack(m)) key(m, layout, state, measurer, showNames, showFingers, labels)
-        for (m in layout.range) if (isBlack(m)) key(m, layout, state, measurer, showNames, showFingers, labels)
+        for (m in layout.range) if (!isBlack(m)) key(m, layout, state, measurer, showNames, showFingers, labels, naming)
+        for (m in layout.range) if (isBlack(m)) key(m, layout, state, measurer, showNames, showFingers, labels, naming)
         drawRect(Color(0xFF8C1D2B), size = Size(size.width, 2.5f * density))      // 键盘顶端的红绒条
     }
 }
 
 private fun DrawScope.key(
-    m: Int, layout: KeyLayout, state: KeyBoardState, measurer: TextMeasurer, names: Boolean, fingers: Boolean, labels: Map<Int, String>,
+    m: Int, layout: KeyLayout, state: KeyBoardState, measurer: TextMeasurer, names: Boolean, fingers: Boolean, labels: Map<Int, String>, naming: Naming,
 ) {
     val black = isBlack(m)
     val x = layout.left(m) * size.width
@@ -138,8 +147,10 @@ private fun DrawScope.key(
         if (t.size.width < w * 1.6f) drawText(t, topLeft = Offset(x + (w - t.size.width) / 2, h - t.size.height * (if (black) 1.4f else 2.3f)))
     }
     if (!black && names && (w > 20 * density || m % 12 == 0)) {
-        val name = WHITE_NAMES.getValue(m % 12) + if (m % 12 == 0) "${m / 12 - 1}" else ""
-        val t = measurer.measure(name, TextStyle(color = if (active != null) Color.White else Color(0xFF9A978E), fontSize = if (w > 26 * density) 12.sp else 9.sp))
+        // 八度编号对初学者没有用处，只把中央 C 单独标出来
+        val style = TextStyle(color = if (active != null) Color.White else Color(0xFF9A978E), fontSize = if (w > 26 * density) 12.sp else 9.sp)
+        val full = if (m == 60 && naming == Naming.LETTER) measurer.measure("中央C", style) else null
+        val t = full?.takeIf { it.size.width <= w } ?: measurer.measure(naming.of(m), style)
         drawText(t, topLeft = Offset(x + (w - t.size.width) / 2, h - t.size.height - 6 * density))
     }
 }

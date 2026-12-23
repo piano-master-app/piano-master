@@ -83,13 +83,18 @@ class ScoreEngraver(context: Context) {
         loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/engraver/index.html")
     }
 
+    /** 当前使用曲谱视图的一方。换页时新旧两页会短暂并存，旧的一方发来的指令一律忽略。 */
+    @Volatile var owner: Any? = null
+        private set
+
     /** 载入一份曲谱。在主线程调用。 */
-    fun show(score: Score, timeline: Timeline, scale: Int, fingers: Map<String, Int> = emptyMap()) {
+    fun show(owner: Any, score: Score, timeline: Timeline, scale: Int, fingers: Map<String, Int> = emptyMap(), names: Map<String, String> = emptyMap()) {
+        this.owner = owner
         state = State.Loading
         this.scale = scale
         xml = score.engravingXml(fingers).toByteArray()
         val stepIds = timeline.steps.joinToString(",", "[", "]") { s -> s.notes.joinToString(",", "[", "]") { "\"${it.ids[0]}\"" } }
-        steps = "{\"steps\":$stepIds,\"suggested\":[${fingers.keys.joinToString(",") { "\"$it\"" }}]}".toByteArray()
+        steps = "{\"steps\":$stepIds,\"suggested\":[${fingers.keys.joinToString(",") { "\"$it\"" }}],\"names\":{${names.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }}}}".toByteArray()
         view()
         run("pm.load($scale)")
     }
