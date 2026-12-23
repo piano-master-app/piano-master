@@ -7,6 +7,8 @@
 ![每日计划](docs/images/home.png)
 ![练习：五线谱和下落音符](docs/images/practice.png)
 
+**下载**：[最新安装包](https://github.com/piano-master-app/piano-master/releases/latest)（Android 10 或更新版本）· [课包](https://github.com/piano-master-app/piano-master-courses)
+
 目前是早期版本：功能基本齐了，但还没有请钢琴老师审过课程讲解和手势，真实 USB 电钢琴也测得不多。
 
 ## 功能
