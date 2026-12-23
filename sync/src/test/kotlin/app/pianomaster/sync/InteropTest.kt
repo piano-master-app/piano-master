@@ -69,6 +69,52 @@ class InteropTest {
         assertEquals("badProof", assertThrows(SyncException::class.java) { Session.open(wire(), me, Paired(mac.id, mac.name, ByteArray(32))) }.code)
     }
 
+    /** 几台平板同时连着：各自的进度合在一起；一台新加的曲谱，要等文件传到 Mac 之后其他几台才看得到，并且能取到。 */
+    @Test
+    fun severalPads() {
+        assumeTrue("没有指定端口", port != null)
+        class Pad(val id: String) {
+            val events = LinkedBlockingQueue<String>()
+            val s = pair(id).let { mac -> Session.open(wire(), id, mac) { e, _ -> events.add(e) } }.also { it.start() }
+            fun told(what: String) = assertEquals("$id：$what", "changed", events.poll(5, TimeUnit.SECONDS))
+        }
+        val run = UUID.randomUUID().toString().take(8)
+        val pads = (1..3).map { Pad("pad$it-$run") }; val (a, b, c) = pads
+
+        // 三台同一天各练了一会儿，哪台都能看到总数
+        val day = "2026-12-24"
+        pads.forEachIndexed { i, p -> p.s.sync(SyncState(progress = ProgressState(mapOf(day to mapOf(p.id to (i + 1) * 60_000L))))) }
+        for (p in pads) assertEquals(360_000L, p.s.sync(SyncState()).first.progress.days[day]!!.filterKeys { run in it }.values.sum())
+        Thread.sleep(300); pads.forEach { it.events.clear() }
+
+        // A 加了一份曲谱，文件还没传
+        val file = "平板一新加的曲谱$run".toByteArray(); val sha = Crypto.hex(Crypto.sha256(file)); val item = UUID.randomUUID().toString()
+        val mine = SyncState(mapOf(item to ItemRecord("新曲子", "", sha, "mscz", addedAt = 5, updatedAt = 5)))
+        val (back, want) = a.s.sync(mine)
+        assertTrue(sha in want); assertEquals("自己加的要原样留着", mine.items[item], back.items[item])
+        for (p in listOf(b, c)) assertTrue("文件没到，先不给别的平板看", item !in p.s.sync(SyncState()).first.items)
+        Thread.sleep(300); pads.forEach { it.events.clear() }
+        a.s.put(sha, file)
+        for (p in listOf(b, c)) {
+            p.told("文件到了要再通知一次")
+            assertEquals("新曲子", p.s.sync(SyncState()).first.items[item]!!.title)
+            assertArrayEquals(file, p.s.get(sha))
+        }
+
+        // 换了内容、文件还没到时，别的平板暂时保留旧的
+        val newer = "改过的内容$run".toByteArray(); val sha2 = Crypto.hex(Crypto.sha256(newer))
+        a.s.sync(SyncState(mapOf(item to mine.items[item]!!.copy(sha = sha2, updatedAt = 6))))
+        assertTrue(b.s.sync(mine).first.items[item]?.sha != sha2)
+        b.events.clear(); a.s.put(sha2, newer); b.told("新内容到了")
+        assertEquals(sha2, b.s.sync(mine).first.items[item]!!.sha); assertArrayEquals(newer, b.s.get(sha2))
+
+        // 一台断开，不影响另外两台
+        a.s.close(); c.events.clear()
+        b.s.sync(SyncState(mapOf(item to mine.items[item]!!.copy(title = "改了名", sha = sha2, updatedAt = 7))))
+        c.told("改名"); assertEquals("改了名", c.s.sync(SyncState()).first.items[item]!!.title)
+        b.s.close(); c.s.close()
+    }
+
     private fun recognize(s: Session, events: LinkedBlockingQueue<Pair<String, JsonObject>>) {
         val photo = System.getProperty("syncPhoto")?.let { File(it).readBytes() } ?: return
         val sha = Crypto.hex(Crypto.sha256(photo)); val job = UUID.randomUUID().toString()

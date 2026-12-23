@@ -256,7 +256,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
             if (data == null) failed += title else try { s.put(sha, data) } catch (e: SyncException) { Log.w(TAG, "“$title”没传过去：${e.message}"); failed += title }
         }
         failed += library.apply(merged.items, s::get)
-        if (failed.isNotEmpty()) _problem.value = "有 ${failed.distinct().size} 份曲谱没能同步：${failed.distinct().take(3).joinToString("、")}"
+        _problem.value = if (failed.isEmpty()) null else "有 ${failed.distinct().size} 份曲谱没能同步：${failed.distinct().take(3).joinToString("、")}"
         // 同步期间本机可能又有新的练习记录，合并而不是覆盖
         progress.update { it.toSync(me).merge(merged.progress).toLocal(me) }
         if (merged.settings != data.value.shared) {
