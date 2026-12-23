@@ -11,9 +11,9 @@ class PerfNote(
     var endTick: Int,
     val velocity: Int,
     val grace: Boolean,
-    val finger: String?,
+    var finger: String?,
     val measure: Int,
-    /** 对应曲谱上的音符 id，延音线会有多个。 */
+    /** 对应曲谱上的音符 id，延音线、两个声部同写一个音时会有多个。 */
     val ids: MutableList<String>,
 ) {
     var startMs = 0.0
@@ -111,6 +111,7 @@ class Timeline(
             // 3. 音符
             val notes = ArrayList<PerfNote>()
             val openTies = HashMap<Long, PerfNote>()
+            val struck = HashMap<Long, PerfNote>()
             for (pm in played) {
                 val m = pm.written
                 for (e in m.events.filter { !it.isRest }.sortedBy { it.tick }) {
@@ -128,10 +129,17 @@ class Timeline(
                         val midi = n.midi + shift
                         val key = midi * 64L + e.staff
                         val tied = if (n.tieStop) openTies.remove(key)?.takeIf { it.endTick == start } else null
+                        // 两个声部同时写了同一个音，实际只按一次键，按住的时间以长的为准
+                        val same = struck[key]?.takeIf { tied == null && e.grace == null && it.tick == start }
                         val note = if (tied != null) {
                             tied.endTick = start + e.dur
                             tied.ids.add(n.id)
                             tied
+                        } else if (same != null) {
+                            same.endTick = maxOf(same.endTick, start + length)
+                            same.finger = same.finger ?: n.finger
+                            same.ids.add(n.id)
+                            same
                         } else {
                             PerfNote(
                                 index = notes.size, midi = midi.coerceIn(0, 127),
@@ -140,10 +148,10 @@ class Timeline(
                                 velocity = (velocity(e.staff, m.start + e.tick) + accent).coerceIn(1, 127),
                                 grace = e.grace != null, finger = n.finger, measure = pm.index,
                                 ids = arrayListOf(n.id),
-                            ).also(notes::add)
+                            ).also { notes.add(it); if (e.grace == null) struck[key] = it }
                         }
                         if (n.tieStart) {
-                            note.endTick = start + e.dur
+                            note.endTick = maxOf(note.endTick, start + e.dur)
                             openTies[key] = note
                         }
                     }

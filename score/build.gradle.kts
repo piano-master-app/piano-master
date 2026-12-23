@@ -20,6 +20,7 @@ dependencies {
 tasks.test {
     // 可选：-PscoreDir=<目录>，用本机真实曲谱做导入测试（只读）
     providers.gradleProperty("scoreDir").orNull?.let { systemProperty("scoreDir", it) }
+    providers.gradleProperty("courseFile").orNull?.let { systemProperty("courseFile", it); inputs.file(it) }
     // 可选：-PxmlOut=<目录>，把转换后的 MusicXML 写出来检查排版
     providers.gradleProperty("xmlOut").orNull?.let { systemProperty("xmlOut", it) }
     // 可选：-Ptune=<秒>，搜索指法权重
