@@ -122,14 +122,14 @@ private fun DrawScope.key(
     val gap = if (black) 0f else 0.6f * density
     val base = if (black) Color(0xFF22252E) else Color(0xFFFDFCF9)
     val hint = state.hints[m]
-    val hintColor = hint?.let { if (it.hand == Hand.RIGHT) Palette.Right else Palette.Left }
+    val hintColor = hint?.let { if (it.hand == Hand.RIGHT) Fixed.Right else Fixed.Left }
     val active = when (state.keys[m]) {
         KeyState.NONE -> null
         KeyState.USER -> Color(0xFF8A93A8)
-        KeyState.OK -> Palette.Ok
-        KeyState.BAD -> Palette.Bad
-        KeyState.AUTO_RIGHT -> Palette.Right
-        KeyState.AUTO_LEFT -> Palette.Left
+        KeyState.OK -> Fixed.Ok
+        KeyState.BAD -> Fixed.Bad
+        KeyState.AUTO_RIGHT -> Fixed.Right
+        KeyState.AUTO_LEFT -> Fixed.Left
     }
     val fill = when {
         active != null -> active
@@ -142,7 +142,7 @@ private fun DrawScope.key(
 
     val label = labels[m] ?: if (fingers) hint?.shownFinger else null
     if (label != null) {
-        val color = if (black || active != null) Color.White else Palette.Ink
+        val color = if (black || active != null) Color.White else Fixed.Ink
         val t = measurer.measure(label, TextStyle(color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold))
         if (t.size.width < w * 1.6f) drawText(t, topLeft = Offset(x + (w - t.size.width) / 2, h - t.size.height * (if (black) 1.4f else 2.3f)))
     }

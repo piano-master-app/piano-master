@@ -2,6 +2,10 @@ package app.pianomaster.ui
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,7 +41,7 @@ import app.pianomaster.R
 import app.pianomaster.score.content.Picture
 
 private val Skin = Color(0xFFF4E2CE)
-private val Ink = Palette.Ink
+private val Ink = Fixed.Ink
 
 /** 课程插图，全部现画，不依赖图片素材。 */
 @Composable
@@ -50,7 +54,8 @@ fun LessonPicture(p: Picture, modifier: Modifier = Modifier) {
         Picture.BOTH_HANDS -> "双手手指编号"; Picture.GRAND_STAFF -> "大谱表"; else -> "音符时值图"
     }
     if (p == Picture.GRAND_STAFF) {
-        Column(modifier.semantics { contentDescription = label }) {
+        // 五线谱跟随主题，底色也跟随
+        Column(modifier.clip(MaterialTheme.shapes.large).background(Palette.Card).padding(20.dp).semantics { contentDescription = label }) {
             Text("右手", color = Palette.Right, fontWeight = FontWeight.Bold)
             StaffView(listOf(60, 64, 67), Modifier.fillMaxWidth().height(150.dp), treble = true)
             Text("左手", color = Palette.Left, fontWeight = FontWeight.Bold)
@@ -58,7 +63,8 @@ fun LessonPicture(p: Picture, modifier: Modifier = Modifier) {
         }
         return
     }
-    Canvas(modifier.semantics { contentDescription = label }) {
+    // 图里的颜色是固定的，画在浅色纸面上，深色主题下也看得清
+    Canvas(modifier.clip(MaterialTheme.shapes.large).background(Fixed.Paper).padding(16.dp).semantics { contentDescription = label }) {
         when (p) {
             Picture.RIGHT_FINGERS -> hand(center(0.95f), false, measurer)
             Picture.LEFT_FINGERS -> hand(center(0.95f), true, measurer)
@@ -82,7 +88,7 @@ private fun DrawScope.center(ratio: Float): Rect {
     return Rect(Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h))
 }
 
-private fun DrawScope.label(m: TextMeasurer, text: String, at: Offset, color: Color = Palette.Muted, bold: Boolean = false, centered: Boolean = true, sp: Int = 15) {
+private fun DrawScope.label(m: TextMeasurer, text: String, at: Offset, color: Color = Fixed.Muted, bold: Boolean = false, centered: Boolean = true, sp: Int = 15) {
     val t = m.measure(text, TextStyle(color = color, fontSize = sp.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium))
     drawText(t, topLeft = Offset(if (centered) at.x - t.size.width / 2 else at.x, at.y - t.size.height / 2))
 }
@@ -105,7 +111,7 @@ private fun DrawScope.hand(r: Rect, left: Boolean, m: TextMeasurer) {
     drawPath(palm, Ink, style = Stroke(o * 2, join = StrokeJoin.Round))
     fingers.forEach { (a, b, t) -> drawLine(Skin, a, b, u * t, StrokeCap.Round) }
     drawPath(palm, Skin)
-    val color = if (left) Palette.Left else Palette.Right
+    val color = if (left) Fixed.Left else Fixed.Right
     fingers.forEachIndexed { i, (_, b, _) -> drawCircle(color, u * .058f, b); label(m, "${i + 1}", b, Color.White, true, sp = 18) }
     label(m, if (left) "左手" else "右手", at(.545f, .74f), Ink, true, sp = 18)
 }
@@ -127,11 +133,11 @@ private fun DrawScope.handShape(r: Rect, m: TextMeasurer) {
         parts.forEach { (p, t) -> drawPath(p, Skin, style = Stroke(u * t, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
     val dash = PathEffect.dashPathEffect(floatArrayOf(u * .025f, u * .02f))
-    drawCircle(Palette.Amber, u * .115f, at(.435f, .575f), style = Stroke(u * .012f, pathEffect = dash))
+    drawCircle(Fixed.Amber, u * .115f, at(.435f, .575f), style = Stroke(u * .012f, pathEffect = dash))
     label(m, "球", at(.435f, .575f), Color(0xFF8A5A12), true)
-    drawLine(Palette.Ok, at(.62f, .345f), at(.97f, .345f), u * .012f, pathEffect = dash)
-    label(m, "手腕放平", at(.80f, .27f), Palette.Ok, true)
-    label(m, "指尖触键", at(.14f, .68f), Palette.Right, true)
+    drawLine(Fixed.Ok, at(.62f, .345f), at(.97f, .345f), u * .012f, pathEffect = dash)
+    label(m, "手腕放平", at(.80f, .27f), Fixed.Ok, true)
+    label(m, "指尖触键", at(.14f, .68f), Fixed.Right, true)
 }
 
 /** 侧面看坐姿。 */
@@ -157,11 +163,11 @@ private fun DrawScope.posture(r: Rect, m: TextMeasurer) {
     drawCircle(Skin, u * .075f, at(.62f, .165f)); drawCircle(Ink, u * .075f, at(.62f, .165f), style = Stroke(u * .010f))
     limb(cloth.copy(red = .26f, green = .37f, blue = .62f), .058f, listOf(at(.63f, .33f), at(.585f, .515f))); limb(Skin, .042f, listOf(at(.585f, .515f), at(.33f, .505f)))
     val dash = PathEffect.dashPathEffect(floatArrayOf(u * .022f, u * .018f))
-    drawLine(Palette.Ok, at(.20f, .515f), at(.93f, .515f), u * .008f, pathEffect = dash)
-    label(m, "手肘和琴键同高", at(.86f, .465f), Palette.Ok, true)
-    label(m, "背挺直", at(.79f, .33f), Palette.Right, true)
-    label(m, "只坐前半部分", at(.91f, .69f), Palette.Right, true)
-    label(m, "双脚平放", at(.30f, .87f), Palette.Right, true)
+    drawLine(Fixed.Ok, at(.20f, .515f), at(.93f, .515f), u * .008f, pathEffect = dash)
+    label(m, "手肘和琴键同高", at(.86f, .465f), Fixed.Ok, true)
+    label(m, "背挺直", at(.79f, .33f), Fixed.Right, true)
+    label(m, "只坐前半部分", at(.91f, .69f), Fixed.Right, true)
+    label(m, "双脚平放", at(.30f, .87f), Fixed.Right, true)
 }
 
 /** 时值：左边音符，右边用色块表示占几拍。 */
@@ -179,7 +185,7 @@ private fun DrawScope.values(p: Picture, m: TextMeasurer, font: android.graphics
     val unit = (size.width * .55f) / beats
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font; textSize = h * .85f; color = Ink.toArgb() }
     for (b in 0 until beats) label(m, listOf("一", "二", "三", "四")[b], Offset(x0 + unit * (b + if (beats == 2) .25f else .5f), top + h * .35f), Ink, true)
-    if (beats == 2) for (b in 0 until 2) label(m, "和", Offset(x0 + unit * (b + .75f), top + h * .35f), Palette.Muted, true)
+    if (beats == 2) for (b in 0 until 2) label(m, "和", Offset(x0 + unit * (b + .75f), top + h * .35f), Fixed.Muted, true)
     var start = 0f
     rows.forEachIndexed { i, (g, name, len) ->
         val y = top + h * (i + 1.25f)
@@ -187,8 +193,8 @@ private fun DrawScope.values(p: Picture, m: TextMeasurer, font: android.graphics
         if (name.isNotEmpty()) label(m, name, Offset(size.width * .19f, y), Ink, centered = false)
         // 时值图里各行从头比较长短；八分音符和附点按实际先后摆放
         val at = when { p == Picture.NOTE_VALUES || (p == Picture.EIGHTHS && i == 0) -> 0f; p == Picture.EIGHTHS -> (i - 1) * .5f; else -> start }
-        drawRoundRect(Palette.Right, Offset(x0 + unit * at + 2, y - h * .2f), Size(unit * len - 4, h * .4f), CornerRadius(h * .1f))
+        drawRoundRect(Fixed.Right, Offset(x0 + unit * at + 2, y - h * .2f), Size(unit * len - 4, h * .4f), CornerRadius(h * .1f))
         start += len
     }
-    for (b in 0..beats) drawLine(Palette.Line, Offset(x0 + unit * b, top + h * .7f), Offset(x0 + unit * b, top + h * (rows.size + .85f)), 1.dp.toPx())
+    for (b in 0..beats) drawLine(Fixed.Line, Offset(x0 + unit * b, top + h * .7f), Offset(x0 + unit * b, top + h * (rows.size + .85f)), 1.dp.toPx())
 }

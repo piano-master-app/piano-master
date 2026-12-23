@@ -67,7 +67,7 @@ class ScoreEngraver(context: Context) {
         settings.textZoom = 100
         isVerticalScrollBarEnabled = false
         overScrollMode = WebView.OVER_SCROLL_NEVER
-        setBackgroundColor(0xFFFFFDF8.toInt())
+        setBackgroundColor(paper)
         addJavascriptInterface(Host(), "PianoHost")
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = loader.shouldInterceptRequest(request.url)
@@ -99,6 +99,18 @@ class ScoreEngraver(context: Context) {
         run("pm.load($scale)")
     }
 
+    private var dark = false
+    private val paper get() = if (dark) 0xFF1B1D23.toInt() else 0xFFFFFDF8.toInt()
+
+    /** 深色主题下曲谱改为深底浅字。 */
+    fun setDark(on: Boolean) {
+        if (dark == on) return
+        dark = on
+        web?.setBackgroundColor(paper)
+        applyTheme()
+    }
+    private fun applyTheme() { if (pageReady) web?.evaluateJavascript("document.documentElement.classList.toggle('dark', $dark)", null) }
+
     fun zoom(value: Int) { scale = value; run("pm.zoom($value)") }
 
     /** 可在任意线程调用。 */
@@ -110,7 +122,7 @@ class ScoreEngraver(context: Context) {
     }
 
     private inner class Host {
-        @JavascriptInterface fun ready() { main.post { pageReady = true; waiting?.let { web?.evaluateJavascript(it, null) }; waiting = null } }
+        @JavascriptInterface fun ready() { main.post { pageReady = true; applyTheme(); waiting?.let { web?.evaluateJavascript(it, null) }; waiting = null } }
         @JavascriptInterface fun loaded(systems: Int, ms: Int) { Log.i(TAG, "$systems 行，$ms ms"); main.post { state = State.Ready } }
         @JavascriptInterface fun tapMeasure(i: Int) { main.post { onTapMeasure?.invoke(i) } }
         @JavascriptInterface fun error(message: String) { Log.e(TAG, message); main.post { state = State.Failed(message) } }

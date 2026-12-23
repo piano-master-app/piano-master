@@ -46,7 +46,7 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, reading: () -> Unit) {
     val first = app.settings.collectSettings().level.firstLesson
     // 有基础的人从自己的起点往后学，前面的课随时可以回来看
     val next = (Lessons.all.dropWhile { it.id != first }.firstOrNull { it.id !in progress.lessons } ?: Lessons.all.firstOrNull { it.id !in progress.lessons })?.id
-    LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp),
+    LazyVerticalGrid(GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -62,16 +62,16 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, reading: () -> Unit) {
             items(u.lessons, key = { it.id }) { l ->
                 val done = l.id in progress.lessons
                 val current = l.id == next
-                Card({ open(l.id) }, colors = CardDefaults.cardColors(containerColor = if (current) Palette.Ink else Color.White, contentColor = if (current) Color.White else Palette.Ink)) {
+                Card({ open(l.id) }, colors = CardDefaults.cardColors(containerColor = if (current) Palette.Night else Palette.Card, contentColor = if (current) Color.White else Palette.Ink)) {
                     Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (current) Icons.Rounded.PlayCircle else Icons.Rounded.School, null, Modifier.size(28.dp), tint = if (current) Palette.Amber else if (done) Palette.Ok else Color(0xFFC9C4B7))
+                        Icon(if (current) Icons.Rounded.PlayCircle else Icons.Rounded.School, null, Modifier.size(28.dp), tint = if (current) Palette.Amber else if (done) Palette.Ok else Palette.Faint)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(l.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(l.goal, style = MaterialTheme.typography.bodySmall, color = if (current) Color.White.copy(alpha = 0.75f) else Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton({ app.progress.skipLesson(l.id, !done) }) {
-                            Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (done) "取消已会" else "标为已会", tint = if (done) Palette.Ok else if (current) Color.White.copy(alpha = 0.6f) else Color(0xFFC9C4B7))
+                            Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (done) "取消已会" else "标为已会", tint = if (done) Palette.Ok else if (current) Color.White.copy(alpha = 0.6f) else Palette.Faint)
                         }
                     }
                 }

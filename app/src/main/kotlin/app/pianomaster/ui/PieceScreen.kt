@@ -127,7 +127,7 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Palette.Ink, contentColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Palette.Night, contentColor = Color.White)) {
                     Row(Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (done.isEmpty()) "一段一段学会它" else if (next == null) "已经学会了" else "接着学", color = Color.White.copy(alpha = 0.75f))
@@ -136,14 +136,14 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
                             Spacer(Modifier.height(10.dp))
                             LinearProgressIndicator({ p.path.progress(done) }, Modifier.fillMaxWidth(0.8f).height(8.dp), color = Palette.Amber, trackColor = Color.White.copy(alpha = 0.2f), gapSize = 0.dp, drawStopIndicator = {})
                         }
-                        Button({ if (next != null) stage(next.id) else free() }, Modifier.height(52.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.Amber, contentColor = Palette.Ink)) {
+                        Button({ if (next != null) stage(next.id) else free() }, Modifier.height(52.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.Amber, contentColor = Fixed.Ink)) {
                             Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (done.isEmpty()) "开始学" else if (next == null) "再弹一遍" else "继续")
                         }
                     }
                 }
             }
             items(p.path.sections, key = { it.index }) { s ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val a = p.score.measures[s.measures.first].number; val b = p.score.measures[s.measures.last].number
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +157,7 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("连起来弹整首", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         StageRow(p.path.whole, done, mine?.stages.orEmpty(), next, stage)
@@ -178,7 +178,7 @@ private fun StageRow(stages: List<Stage>, done: Set<String>, best: Map<String, I
         stages.forEach { s ->
             val ok = s.id in done
             val now = s.id == next?.id
-            Surface({ open(s.id) }, shape = MaterialTheme.shapes.small, color = if (ok) Color(0xFFDDF3E6) else if (now) MaterialTheme.colorScheme.secondaryContainer else Palette.Background,
+            Surface({ open(s.id) }, shape = MaterialTheme.shapes.small, color = if (ok) Palette.OkSoft else if (now) MaterialTheme.colorScheme.secondaryContainer else Palette.Background,
                 border = BorderStroke(if (now) 2.dp else 1.dp, if (now) Palette.Right else Palette.Line)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (ok) { Icon(Icons.Rounded.Check, "已完成", Modifier.size(18.dp), tint = Palette.Ok); Spacer(Modifier.width(6.dp)) }

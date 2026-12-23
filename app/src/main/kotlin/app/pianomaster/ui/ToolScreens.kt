@@ -1,6 +1,7 @@
 package app.pianomaster.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,6 +55,7 @@ import app.pianomaster.Container
 import app.pianomaster.data.FingerMode
 import app.pianomaster.data.Instrument
 import app.pianomaster.data.Settings
+import app.pianomaster.data.ThemeMode
 import app.pianomaster.data.markPlan
 import app.pianomaster.reminder.Reminder
 import app.pianomaster.score.Level
@@ -94,7 +96,7 @@ fun ReadingTrainer(app: Container, quick: Boolean, back: () -> Unit) {
         when {
             l == null -> FlowRow(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 readingLevels.forEach { v ->
-                    Card({ level = v; run++ }, Modifier.width(280.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card({ level = v; run++ }, Modifier.width(280.dp), colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                         Column(Modifier.padding(18.dp)) { Text(v.name, fontWeight = FontWeight.SemiBold); Text(v.note, color = Palette.Muted, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
@@ -147,52 +149,72 @@ fun SettingsScreen(app: Container, openMac: () -> Unit) {
     val devices by app.midi.devices.collectAsStateWithLifecycle()
     var licenses by remember { mutableStateOf(false) }
     fun set(f: (Settings) -> Settings) = app.settings.update(f)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Group("学习") {
-            Pick("起点", Level.entries, s.level, { it.label }) { v -> set { it.copy(level = v) } }
-            Slide("每天练习", "${s.dailyGoalMinutes} 分钟", null, s.dailyGoalMinutes.toFloat(), 5f..60f) { v -> set { it.copy(dailyGoalMinutes = Math.round(v / 5) * 5) } }
-            ReminderRow(app)
-        }
-        Group("钢琴") {
-            Pick("我用的琴", Instrument.entries, s.instrument, { it.label }) { v -> set { it.copy(instrument = v, monitorMidi = if (v == Instrument.CONTROLLER) true else it.monitorMidi) } }
-            val open = LocalOpenConnect.current
-            OutlinedButton(open) { Text("打开连接向导") }
-            Text(
-                if (devices.isNotEmpty()) "已连接：" + devices.joinToString("、") { it.name }
-                else "用 USB 线连接电钢琴或 MIDI 键盘，插上后自动识别。平板需要支持 OTG；电钢琴用 USB-B 口（标有 USB TO HOST）。",
-                color = Palette.Muted,
-            )
-            Switcher("平板播放我弹的声音", "电钢琴自己会响，通常不用开；接无音源的 MIDI 键盘时打开。", s.monitorMidi) { v -> set { it.copy(monitorMidi = v) } }
-            Switcher("伴奏由电钢琴发声", if (devices.any { it.canPlay }) "试听和伴奏的声音送到电钢琴。" else "连接支持双向 MIDI 的电钢琴后可用。", s.playOnInstrument && devices.any { it.canPlay }, devices.any { it.canPlay }) { v -> set { it.copy(playOnInstrument = v) } }
-            Slide("延迟补偿", "${s.latencyMs} 毫秒", "跟拍模式总被判“偏晚”时调大。", s.latencyMs.toFloat(), 0f..150f) { v -> set { it.copy(latencyMs = Math.round(v / 5) * 5) } }
-        }
-        Group("Mac") {
-            val link by app.mac.data.collectAsStateWithLifecycle()
-            val state by app.mac.state.collectAsStateWithLifecycle()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(link.mac?.name ?: "还没有连接 Mac")
-                    Text(if (link.mac == null) "曲谱和练习记录自动同步，拍的谱子交给 Mac 识别。" else macStatus(state, link.lastSync), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+    val groups: Map<String, @Composable () -> Unit> = mapOf(
+        "学习" to {
+            Group("学习") {
+                Pick("起点", Level.entries, s.level, { it.label }) { v -> set { it.copy(level = v) } }
+                Slide("每天练习", "${s.dailyGoalMinutes} 分钟", null, s.dailyGoalMinutes.toFloat(), 5f..60f) { v -> set { it.copy(dailyGoalMinutes = Math.round(v / 5) * 5) } }
+                ReminderRow(app)
+            }
+        },
+        "钢琴" to {
+            Group("钢琴") {
+                Pick("我用的琴", Instrument.entries, s.instrument, { it.label }) { v -> set { it.copy(instrument = v, monitorMidi = if (v == Instrument.CONTROLLER) true else it.monitorMidi) } }
+                val open = LocalOpenConnect.current
+                OutlinedButton(open) { Text("打开连接向导") }
+                Text(
+                    if (devices.isNotEmpty()) "已连接：" + devices.joinToString("、") { it.name }
+                    else "用 USB 线连接电钢琴或 MIDI 键盘，插上后自动识别。平板需要支持 OTG；电钢琴用 USB-B 口（标有 USB TO HOST）。",
+                    color = Palette.Muted,
+                )
+                Switcher("平板播放我弹的声音", "电钢琴自己会响，通常不用开；接无音源的 MIDI 键盘时打开。", s.monitorMidi) { v -> set { it.copy(monitorMidi = v) } }
+                Switcher("伴奏由电钢琴发声", if (devices.any { it.canPlay }) "试听和伴奏的声音送到电钢琴。" else "连接支持双向 MIDI 的电钢琴后可用。", s.playOnInstrument && devices.any { it.canPlay }, devices.any { it.canPlay }) { v -> set { it.copy(playOnInstrument = v) } }
+                Slide("延迟补偿", "${s.latencyMs} 毫秒", "跟拍模式总被判“偏晚”时调大。", s.latencyMs.toFloat(), 0f..150f) { v -> set { it.copy(latencyMs = Math.round(v / 5) * 5) } }
+            }
+        },
+        "Mac" to {
+            Group("Mac") {
+                val link by app.mac.data.collectAsStateWithLifecycle()
+                val state by app.mac.state.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(link.mac?.name ?: "还没有连接 Mac")
+                        Text(if (link.mac == null) "曲谱和练习记录自动同步，拍的谱子交给 Mac 识别。" else macStatus(state, link.lastSync), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+                    }
+                    OutlinedButton(openMac) { Text(if (link.mac == null) "连接 Mac" else "管理") }
                 }
-                OutlinedButton(openMac) { Text(if (link.mac == null) "连接 Mac" else "管理") }
             }
-        }
-        Group("声音") {
-            Slide("钢琴音量", "${Math.round(s.volume * 100)}%", null, s.volume, 0f..1f) { v -> set { it.copy(volume = v) } }
-            Slide("节拍器音量", "${Math.round(s.clickVolume * 100)}%", null, s.clickVolume, 0f..1f) { v -> set { it.copy(clickVolume = v) } }
-        }
-        Group("显示") {
-            Pick("音名写法", Naming.entries, s.naming, { it.label }) { v -> set { it.copy(naming = v) } }
-            Switcher("键盘上显示音名", null, s.showNoteNames) { v -> set { it.copy(showNoteNames = v) } }
-            Switcher("五线谱音符旁标音名", "刚学识谱时可以打开，熟练后关掉。", s.namesOnScore) { v -> set { it.copy(namesOnScore = v) } }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("推荐指法"); Text("曲谱没有标指法时自动推荐，蓝灰色显示。曲谱自带的标注始终保留。", style = MaterialTheme.typography.bodySmall, color = Palette.Muted) }
-                Spacer(Modifier.width(16.dp))
-                Segments(FingerMode.entries, s.fingers, { it.label }) { v -> set { it.copy(fingers = v) } }
+        },
+        "声音" to {
+            Group("声音") {
+                Slide("钢琴音量", "${Math.round(s.volume * 100)}%", null, s.volume, 0f..1f) { v -> set { it.copy(volume = v) } }
+                Slide("节拍器音量", "${Math.round(s.clickVolume * 100)}%", null, s.clickVolume, 0f..1f) { v -> set { it.copy(clickVolume = v) } }
             }
+        },
+        "显示" to {
+            Group("显示") {
+                Pick("主题", ThemeMode.entries, s.theme, { it.label }) { v -> set { it.copy(theme = v) } }
+                Pick("音名写法", Naming.entries, s.naming, { it.label }) { v -> set { it.copy(naming = v) } }
+                Switcher("键盘上显示音名", null, s.showNoteNames) { v -> set { it.copy(showNoteNames = v) } }
+                Switcher("五线谱音符旁标音名", "刚学识谱时可以打开，熟练后关掉。", s.namesOnScore) { v -> set { it.copy(namesOnScore = v) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("推荐指法"); Text("曲谱没有标指法时自动推荐，蓝灰色显示。曲谱自带的标注始终保留。", style = MaterialTheme.typography.bodySmall, color = Palette.Muted) }
+                    Spacer(Modifier.width(16.dp))
+                    Segments(FingerMode.entries, s.fingers, { it.label }) { v -> set { it.copy(fingers = v) } }
+                }
+            }
+        },
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 宽屏分两栏，少滚动；窄屏一栏
+        val two = maxWidth >= 840.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("设置", style = MaterialTheme.typography.headlineMedium)
+            if (two) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for (side in listOf(listOf("学习", "显示", "Mac"), listOf("钢琴", "声音"))) Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { side.forEach { groups.getValue(it)() } }
+            } else groups.values.forEach { it() }
+            TextButton({ licenses = true }) { Text("开源许可") }
         }
-        TextButton({ licenses = true }) { Text("开源许可") }
     }
     if (licenses) {
         val context = LocalContext.current
@@ -202,16 +224,20 @@ fun SettingsScreen(app: Container, openMac: () -> Unit) {
 }
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Card(Modifier.widthIn(max = 720.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         content()
     }
 }
 
+/** 名称在左、选项在右；放不下时选项换到下一行。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Pick(title: String, items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(title, Modifier.weight(1f)); Segments(items, selected, label, onSelect)
+private fun <T> Pick(title: String, items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = FlowRow(
+    Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(6.dp),
+) {
+    Text(title, Modifier.align(Alignment.CenterVertically).padding(end = 12.dp)); Segments(items, selected, label, onSelect)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -25,5 +25,7 @@ tasks.test {
     // 可选：-Ptune=<秒>，搜索指法权重
     providers.gradleProperty("tune").orNull?.let { systemProperty("tune", it) }
     providers.gradleProperty("variants").orNull?.let { systemProperty("variants", it) }
+    // 可选：-PexportDesktop=<桌面端仓库路径>，导出课程、内置曲目和两端核对用的数据，见 DesktopExportTest
+    providers.gradleProperty("exportDesktop").orNull?.let { systemProperty("exportDesktop", it) }
     testLogging { events("failed"); showStandardStreams = true }
 }

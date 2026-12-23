@@ -57,7 +57,7 @@ fun NoteFall(c: PracticeController, layout: KeyLayout, modifier: Modifier = Modi
             val bottom = (size.height - (n.startMs - position) * scale).toFloat()
             val top = (size.height - (n.endMs - position) * scale).toFloat() + 2 * density
             val active = n.hand in c.hands
-            var color = if (n.hand == Hand.RIGHT) Palette.Right else Palette.Left
+            var color = if (n.hand == Hand.RIGHT) Fixed.Right else Fixed.Left
             if (black) color = Color(color.red * 0.78f, color.green * 0.78f, color.blue * 0.78f)
             val h = (bottom - top).coerceAtLeast(6 * density)
             val inset = if (black) 0f else w * 0.06f

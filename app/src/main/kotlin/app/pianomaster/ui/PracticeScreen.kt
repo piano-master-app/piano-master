@@ -1,5 +1,10 @@
 package app.pianomaster.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -200,7 +205,7 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                 Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (picking) Banner(if (pickStart == null) "点选循环的第一个小节" else "再点选最后一个小节", Modifier) { endPick() }
                     else if (c.loop != null) LoopBanner(c, Modifier)
-                    else if (tip && c.result == null) Surface(Modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Ink.copy(alpha = 0.92f), Color.White) { Text(modeTip(c.mode), Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
+                    else if (tip && c.result == null) Surface(Modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Night.copy(alpha = 0.94f), Color.White) { Text(modeTip(c.mode), Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
                     if (view == ScoreViewMode.FALL) FeedbackLabel(c, Modifier.padding(top = 72.dp))
                 }
                 if (c.countdown > 0 && c.playing) CountIn(c.countdown, Modifier.align(Alignment.Center))
@@ -222,9 +227,9 @@ private fun modeTip(m: PracticeMode) = when (m) {
 /** 分段选择。每段按文字宽度排，不像系统组件那样强制等宽而截断文字。 */
 @Composable
 fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Surface(
-    Modifier.selectableGroup(), shape = CircleShape, color = Color.White, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    Modifier.selectableGroup(), shape = CircleShape, color = Palette.Card, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
 ) {
-    Row(Modifier.height(40.dp)) {
+    Row(Modifier.height(48.dp)) {
         items.forEachIndexed { i, t ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
             val on = t == selected
@@ -238,7 +243,7 @@ fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
 }
 
 @Composable
-private fun Banner(text: String, modifier: Modifier, cancel: () -> Unit) = Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Ink, Color.White, shadowElevation = 4.dp) {
+private fun Banner(text: String, modifier: Modifier, cancel: () -> Unit) = Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Night, Color.White, shadowElevation = 4.dp) {
     Row(Modifier.padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text); TextButton(cancel) { Text("取消", color = Palette.Amber) }
     }
@@ -249,7 +254,7 @@ private fun LoopBanner(c: PracticeController, modifier: Modifier) {
     val l = c.loop ?: return
     val a = c.score.measures[l.first].number
     val b = c.score.measures[l.last].number
-    Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Color(0xFFFFF3DF), Palette.Ink, shadowElevation = 2.dp) {
+    Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.AmberSoft, Palette.Ink, shadowElevation = 2.dp) {
         Text(
             "循环第 $a–$b 小节" + (if (c.loopCount > 0) " · 已完成 ${c.loopCount} 遍" else "") + (c.lastLoop?.takeIf { it.expected > 0 }?.let { " · 上一遍 ${it.percent}%" } ?: ""),
             Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,
@@ -268,7 +273,7 @@ private fun FeedbackLabel(c: PracticeController, modifier: Modifier) {
         Judgement.MISSED -> "漏弹" to Palette.Bad
         null -> return
     }
-    Surface(modifier, RoundedCornerShape(16.dp), color, Color.White) { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontWeight = FontWeight.Bold) }
+    Surface(modifier, RoundedCornerShape(16.dp), color, if (Palette.dark) Fixed.Ink else Color.White) { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontWeight = FontWeight.Bold) }
 }
 
 @Composable
@@ -283,7 +288,7 @@ private fun Controls(app: Container, c: PracticeController, picking: Boolean, on
         FilledIconButton({ c.toggle() }, Modifier.size(52.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) "暂停" else "播放", Modifier.size(30.dp)) }
         Row(Modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ c.changeSpeed(c.speed - 0.05) }) { Icon(Icons.Rounded.Remove, "减慢") }
-            Text("${Math.round(c.speed * 100)}%", Modifier.width(52.dp).clickable { c.changeSpeed(1.0) }, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
+            Text("${Math.round(c.speed * 100)}%", Modifier.width(52.dp).minimumInteractiveComponentSize().clickable(onClickLabel = "恢复原速") { c.changeSpeed(1.0) }, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
             IconButton({ c.changeSpeed(c.speed + 0.05) }) { Icon(Icons.Rounded.Add, "加快") }
         }
         if (c.usedHands.size == 2) Segments(listOf(setOf(Hand.LEFT), setOf(Hand.LEFT, Hand.RIGHT), setOf(Hand.RIGHT)), if (c.hands.size == 2) setOf(Hand.LEFT, Hand.RIGHT) else c.hands,
@@ -317,17 +322,17 @@ private fun Option(title: String, note: String?, control: @Composable () -> Unit
 
 @Composable
 private fun Toggle(on: Boolean, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
-    FilterChip(on, onClick, { Text(label) }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) }, modifier = Modifier.height(40.dp))
+    FilterChip(on, onClick, { Text(label) }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) }, modifier = Modifier.minimumInteractiveComponentSize().height(40.dp))
 
 @Composable
 fun Stars(n: Int, size: Int = 36) = Row {
-    repeat(3) { i -> Icon(if (i < n) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(size.dp), tint = if (i < n) Palette.Amber else Color(0xFFCFCABD)) }
+    repeat(3) { i -> Icon(if (i < n) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(size.dp), tint = if (i < n) Palette.Amber else Palette.Faint) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ResultCard(r: RunResult, c: PracticeController, modifier: Modifier, dismiss: () -> Unit) {
-    Surface(modifier.padding(16.dp).widthIn(max = 620.dp), MaterialTheme.shapes.large, Color.White, shadowElevation = 12.dp) {
+    Surface(modifier.padding(16.dp).widthIn(max = 620.dp), MaterialTheme.shapes.large, Palette.Card, shadowElevation = 12.dp) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${r.percent}%", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
@@ -344,11 +349,14 @@ private fun ResultCard(r: RunResult, c: PracticeController, modifier: Modifier, 
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) { Text(next.advice, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontWeight = FontWeight.Medium) }
             if (r.measures.size > 1) {
                 Text("各小节准确率，点一下可以单独练", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), maxLines = 5) {
+                FlowRow(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     r.measures.forEach { m ->
                         val color = when { m.expected == 0 -> Palette.Line; m.accuracy >= 0.95 -> Palette.Ok; m.accuracy >= 0.8 -> Color(0xFF9CCB6B); m.accuracy >= 0.6 -> Palette.Amber; else -> Palette.Bad }
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(color).clickable { c.practiceWeakSpot(m.written..m.written) }, Alignment.Center) {
-                            Text("${m.number}", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        val label = "第 ${m.number} 小节" + if (m.expected == 0) "，没有要弹的音" else "，准确率 ${Math.round(m.accuracy * 100)}%"
+                        // 浅底用深字，深底用白字
+                        val ink = Palette.dark || m.expected == 0 || m.accuracy >= 0.6 && m.accuracy < 0.95
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(color).clickable(onClickLabel = "单独练") { c.practiceWeakSpot(m.written..m.written) }.semantics { contentDescription = label }, Alignment.Center) {
+                            Text("${m.number}", color = if (m.expected == 0) Palette.Ink else if (ink) Fixed.Ink else Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package app.pianomaster.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,13 +79,13 @@ fun MidiChip(app: Container) {
     val none = app.settings.collectSettings().instrument == Instrument.NONE
     val on = devices.isNotEmpty()
     val open = LocalOpenConnect.current
-    Surface(open, shape = MaterialTheme.shapes.large, color = if (on) Color(0xFFDDF3E6) else if (none) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFFFF3DF)) {
+    Surface(open, Modifier.minimumInteractiveComponentSize(), shape = MaterialTheme.shapes.large, color = if (on) Palette.OkSoft else if (none) MaterialTheme.colorScheme.surfaceVariant else Palette.AmberSoft) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (on) Icons.Rounded.Usb else Icons.Rounded.UsbOff, null, Modifier.size(18.dp), tint = if (on) Palette.Ok else if (none) Palette.Muted else Palette.Left)
             Spacer(Modifier.width(8.dp))
             Text(
                 if (on) devices.joinToString("、") { it.name } else if (none) "屏幕键盘" else "连接钢琴",
-                Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.labelLarge, color = if (on) Color(0xFF14613C) else if (none) Palette.Muted else Color(0xFF8A4B0C), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.labelLarge, color = if (on) Palette.OnOkSoft else if (none) Palette.Muted else Palette.OnAmberSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -103,6 +105,7 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
     val progress by app.progress.state.collectAsStateWithLifecycle()
     val items by app.library.items.collectAsStateWithLifecycle()
     val settings = app.settings.collectSettings()
+    val levels = rememberSongLevels()
     fun titleOf(id: String) = items.firstOrNull { it.id == id }?.title ?: Songs.find(id)?.title
     LaunchedEffect(settings.level, settings.dailyGoalMinutes, LocalDate.now()) { app.progress.ensurePlan(settings, ::titleOf) }
     val plan = progress.plan
@@ -122,14 +125,14 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
             MidiChip(app)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Card(Modifier.widthIn(min = 340.dp).weight(1.7f), colors = CardDefaults.cardColors(containerColor = Palette.Ink, contentColor = Color.White)) {
+            Card(Modifier.widthIn(min = 340.dp).weight(1.7f), colors = CardDefaults.cardColors(containerColor = Palette.Night, contentColor = Color.White)) {
                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (plan != null && todo == null) "今天练完了" else "今天练这些", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             if (plan != null) Text(if (more != null) "还有时间的话，接着学：${more.title}" else if (todo == null) "想多弹一会儿，可以挑首喜欢的曲子" else "大约 ${plan.items.filter { it.key !in plan.done }.sumOf { it.minutes }} 分钟", color = Color.White.copy(alpha = 0.7f))
                         }
-                        Button({ if (todo != null) start(todo) else if (more != null) start(PlanItem(PlanItem.Kind.LESSON, more.id, more.title, more.goal, 6)) else library() }, Modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.Amber, contentColor = Palette.Ink)) {
+                        Button({ if (todo != null) start(todo) else if (more != null) start(PlanItem(PlanItem.Kind.LESSON, more.id, more.title, more.goal, 6)) else library() }, Modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.Amber, contentColor = Fixed.Ink)) {
                             Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp))
                             Text(if (more != null) "接着学" else if (plan != null && todo == null) "去曲库" else if (plan?.done.isNullOrEmpty()) "开始" else "继续", style = MaterialTheme.typography.titleMedium)
                         }
@@ -149,7 +152,7 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
                     }
                 }
             }
-            Card(records, Modifier.widthIn(min = 240.dp).weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(records, Modifier.widthIn(min = 240.dp).weight(1f), colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator({ (minutes / goal.toFloat()).coerceIn(0f, 1f) }, Modifier.size(132.dp), strokeWidth = 12.dp, color = if (minutes >= goal) Palette.Ok else Palette.Amber, trackColor = Palette.Line, gapSize = 0.dp)
@@ -160,7 +163,7 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
                     }
                     val streak = progress.streak()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(22.dp), tint = if (streak > 0) Palette.Left else Color(0xFFCFCABD))
+                        Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(22.dp), tint = if (streak > 0) Palette.Left else Palette.Faint)
                         Spacer(Modifier.width(6.dp))
                         Text(if (streak > 0) "连续 $streak 天" else "今天是第一天", fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Rounded.ChevronRight, "查看练习记录", tint = Palette.Muted)
@@ -169,7 +172,7 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
             }
         }
         if (recent.isNotEmpty()) PieceRow("最近在弹", recent.map { (id, t, p) -> Triple(id, t, if (p.nextStage.isNotEmpty()) "下一步：${p.nextStage}" else if (p.learnedAll) "已学会" else if (p.bestPercent > 0) "最好 ${p.bestPercent}%" else "练了 ${p.practiceMs / 60000} 分钟") }, piece)
-        if (suggested.isNotEmpty()) PieceRow("适合你现在弹的", suggested.map { Triple(it.id, it.title, "${it.composer} · ${difficultyWord(it.difficulty * 2)}") }, piece)
+        if (suggested.isNotEmpty()) PieceRow("适合你现在弹的", suggested.map { Triple(it.id, it.title, "${it.composer} · ${difficultyWord(levels[it.id] ?: (it.difficulty * 2))}") }, piece)
         Roadmap(progress.lessons.keys, lessons)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("有自己的曲谱？支持 MuseScore、MusicXML 和 MIDI。", Modifier.weight(1f), color = Palette.Muted)
@@ -184,20 +187,21 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
 private fun Roadmap(done: Set<String>, open: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Text("学习路线", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     val current = Lessons.units.firstOrNull { u -> u.lessons.any { it.id !in done } }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // 八个单元：宽屏一行四个，窄屏一行两个，都能排满
+    BoxWithConstraints { FlowRow(maxItemsInEachRow = if (maxWidth >= 760.dp) 4 else 2, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Lessons.units.forEachIndexed { i, u ->
             val n = u.lessons.count { it.id in done }
             val all = n == u.lessons.size
-            Surface(open, Modifier.width(196.dp), shape = MaterialTheme.shapes.medium, color = Color.White, border = if (u == current) BorderStroke(2.dp, Palette.Amber) else null) {
+            Surface(open, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = Palette.Card, border = if (u == current) BorderStroke(2.dp, Palette.Amber) else null) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (all) Icon(Icons.Rounded.CheckCircle, "已学完", Modifier.size(28.dp), tint = Palette.Ok)
-                    else Box(Modifier.size(28.dp).clip(CircleShape).background(if (u == current) Palette.Amber else Palette.Line), Alignment.Center) { Text("${i + 1}", fontWeight = FontWeight.Bold, color = Palette.Ink) }
+                    else Box(Modifier.size(28.dp).clip(CircleShape).background(if (u == current) Palette.Amber else Palette.Line), Alignment.Center) { Text("${i + 1}", fontWeight = FontWeight.Bold, color = if (u == current) Fixed.Ink else Palette.Ink) }
                     Spacer(Modifier.width(10.dp))
                     Column { Text(u.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("$n / ${u.lessons.size} 课", style = MaterialTheme.typography.bodySmall, color = Palette.Muted) }
                 }
             }
         }
-    }
+    } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -206,7 +210,7 @@ private fun PieceRow(title: String, list: List<Triple<String, String, String>>, 
     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         list.forEach { (id, t, note) ->
-            Card({ open(id) }, Modifier.width(244.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card({ open(id) }, Modifier.width(244.dp), colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) { Icon(Icons.Rounded.MusicNote, null, tint = Palette.Right) }
                     Spacer(Modifier.width(12.dp))

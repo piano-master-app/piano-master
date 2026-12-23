@@ -122,7 +122,7 @@ fun GuidedPlay(
                     FilledIconButton({ c.play() }, Modifier.size(if (short) 60.dp else 88.dp)) { Icon(Icons.Rounded.PlayArrow, "开始", Modifier.size(if (short) 36.dp else 52.dp)) }
                     Text(if (c.mode == PracticeMode.LISTEN) "点一下开始听" else "手放好再点开始，会先数一小节预备拍", color = Palette.Ink, fontWeight = FontWeight.Medium)
                 }
-                !touched -> Surface(Modifier.align(if (view == PlayView.STAFF) Alignment.BottomCenter else Alignment.TopCenter).padding(12.dp), RoundedCornerShape(24.dp), if (view == PlayView.FALL) Color.White else Palette.Ink, if (view == PlayView.FALL) Palette.Ink else Color.White) {
+                !touched -> Surface(Modifier.align(if (view == PlayView.STAFF) Alignment.BottomCenter else Alignment.TopCenter).padding(12.dp), RoundedCornerShape(24.dp), if (view == PlayView.FALL) Color.White else Palette.Night, if (view == PlayView.FALL) Palette.Ink else Color.White) {
                     Text("按下键盘上亮起的琴键，就开始了", Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
                 }
             }
@@ -133,14 +133,14 @@ fun GuidedPlay(
 
 @Composable
 private fun Overlay(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(Palette.Paper.copy(alpha = 0.55f)).clickable(enabled = false) { }, Alignment.Center) {
-    Surface(shape = MaterialTheme.shapes.large, color = Color.White, shadowElevation = 10.dp) {
+    Surface(shape = MaterialTheme.shapes.large, color = Palette.Card, shadowElevation = 10.dp) {
         Column(Modifier.padding(horizontal = 40.dp, vertical = if (shortScreen()) 10.dp else 26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (shortScreen()) 4.dp else 14.dp)) { content() }
     }
 }
 
 /** 预备拍倒数，放在圆底上，深浅背景都看得清。 */
 @Composable
-fun CountIn(n: Int, modifier: Modifier = Modifier) = Surface(modifier.size(if (shortScreen()) 96.dp else 132.dp), CircleShape, Palette.Ink.copy(alpha = 0.9f), Color.White) {
+fun CountIn(n: Int, modifier: Modifier = Modifier) = Surface(modifier.size(if (shortScreen()) 96.dp else 132.dp), CircleShape, Palette.Night.copy(alpha = 0.92f), Color.White) {
     Box(contentAlignment = Alignment.Center) { Text("$n", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold) }
 }
 

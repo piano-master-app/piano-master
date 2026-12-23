@@ -1,5 +1,7 @@
 package app.pianomaster.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,19 +89,23 @@ fun ProgressScreen(app: Container, back: () -> Unit) {
             Text("练习记录", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("${p.streak()} 天", "连续练习"); Tile(if (total >= 60) "%d 小时 %d 分".format(total / 60, total % 60) else "$total 分钟", "累计练习")
-                Tile("${p.learned.size} / ${Lessons.all.size}", "学会的课"); Tile("${p.pieces.count { it.value.learnedAll }} 首", "完整学会的曲子")
+            BoxWithConstraints {
+                // 四个数字：宽屏一行，窄屏两行，都排满
+                FlowRow(maxItemsInEachRow = if (maxWidth >= 760.dp) 4 else 2, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val w = Modifier.weight(1f)
+                    Tile("${p.streak()} 天", "连续练习", w); Tile(if (total >= 60) "%d 小时 %d 分".format(total / 60, total % 60) else "$total 分钟", "累计练习", w)
+                    Tile("${p.learned.size} / ${Lessons.all.size}", "学会的课", w); Tile("${p.pieces.count { it.value.learnedAll }} 首", "完整学会的曲子", w)
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Panel("最近 14 天", Modifier.weight(1.4f)) { DailyBars(p, goal) }
-                Panel("最近 5 周", Modifier.weight(1f)) { Weeks(p, goal) }
+                Panel("最近 14 天", Modifier.widthIn(min = 320.dp).weight(1.4f).fillMaxRowHeight()) { DailyBars(p, goal) }
+                Panel("最近 5 周", Modifier.widthIn(min = 320.dp).weight(1f).fillMaxRowHeight()) { Weeks(p, goal) }
             }
             Panel("里程碑", Modifier.fillMaxWidth()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     milestones(p).forEach { m ->
-                        Row(Modifier.clip(MaterialTheme.shapes.small).background(if (m.reached) Color(0xFFFFF3DF) else Palette.Background).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.EmojiEvents, if (m.reached) "已达成" else "未达成", Modifier.size(20.dp), tint = if (m.reached) Palette.Amber else Color(0xFFCFCABD))
+                        Row(Modifier.clip(MaterialTheme.shapes.small).background(if (m.reached) Palette.AmberSoft else Palette.Background).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.EmojiEvents, if (m.reached) "已达成" else "未达成", Modifier.size(20.dp), tint = if (m.reached) Palette.Amber else Palette.Faint)
                             Spacer(Modifier.width(8.dp))
                             Text(m.title, color = if (m.reached) Palette.Ink else Palette.Muted, fontWeight = if (m.reached) FontWeight.SemiBold else FontWeight.Normal)
                         }
@@ -112,12 +118,12 @@ fun ProgressScreen(app: Container, back: () -> Unit) {
 }
 
 @Composable
-private fun Tile(value: String, label: String) = Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-    Column(Modifier.width(210.dp).height(104.dp).padding(horizontal = 18.dp), Arrangement.Center) { Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold); Text(label, color = Palette.Muted) }
+private fun Tile(value: String, label: String, modifier: Modifier) = Card(modifier, colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
+    Column(Modifier.fillMaxWidth().height(104.dp).padding(horizontal = 18.dp), Arrangement.Center) { Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold); Text(label, color = Palette.Muted) }
 }
 
 @Composable
-private fun Panel(title: String, modifier: Modifier, content: @Composable () -> Unit) = Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun Panel(title: String, modifier: Modifier, content: @Composable () -> Unit) = Card(modifier, colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); content() }
 }
 
@@ -147,7 +153,7 @@ private fun DailyBars(p: Progress, goal: Int) {
                 val r = minOf(4.dp.toPx(), bar)
                 // 只有顶端是圆角，底端贴着基线
                 drawRoundRect(if (i == picked) Palette.Right else Palette.Right.copy(alpha = 0.55f), Offset(x, h - bar), Size(w, bar), CornerRadius(r))
-                drawRect(if (i == picked) Palette.Right else lerp(Color.White, Palette.Right, 0.55f), Offset(x, h - bar + r), Size(w, bar - r))
+                drawRect(if (i == picked) Palette.Right else lerp(Palette.Card, Palette.Right, 0.55f), Offset(x, h - bar + r), Size(w, bar - r))
             }
             if (i % 3 == 1) measurer.measure("${days[i].dayOfMonth}日", small).let { t -> drawText(t, topLeft = Offset(slot * i + (slot - t.size.width) / 2, h + 4.dp.toPx())) }
         }
@@ -165,16 +171,17 @@ private fun Weeks(p: Progress, goal: Int) {
     var picked by remember { mutableIntStateOf(-1) }
     Text(if (picked < 0) "颜色越深，练得越久" else monday.plusDays(picked.toLong()).let { "${it.monthValue} 月 ${it.dayOfMonth} 日　${p.minutesOn(it)} 分钟" }, color = if (picked < 0) Palette.Muted else Palette.Ink)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("一", "二", "三", "四", "五", "六", "日").forEach { Box(Modifier.width(32.dp), Alignment.Center) { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.Muted) } } }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { listOf("一", "二", "三", "四", "五", "六", "日").forEach { Box(Modifier.weight(1f), Alignment.Center) { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.Muted) } } }
         repeat(5) { w ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
                 repeat(7) { i ->
                     val n = w * 7 + i
                     val day = monday.plusDays(n.toLong())
                     val m = p.minutesOn(day)
-                    val color = when { day > today -> Color.Transparent; m == 0 -> Color(0xFFEFECE4); else -> lerp(Color(0xFFC9DAF8), Palette.Right, (m / goal.toFloat()).coerceIn(0f, 1f)) }
-                    Box(Modifier.size(32.dp, 25.dp).clip(RoundedCornerShape(5.dp)).background(color).clickable(enabled = day <= today) { picked = n }, Alignment.Center) {
-                        if (day == today) Text("今", style = MaterialTheme.typography.labelSmall, color = if (m >= goal * 0.6f) Color.White else Palette.Ink)
+                    val color = when { day > today -> Color.Transparent; m == 0 -> MaterialTheme.colorScheme.surfaceVariant; else -> lerp(Palette.RightSoft, Palette.Right, (m / goal.toFloat()).coerceIn(0f, 1f)) }
+                    Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(6.dp)).background(color).clickable(enabled = day <= today) { picked = n }
+                        .semantics { contentDescription = "${day.monthValue} 月 ${day.dayOfMonth} 日，$m 分钟" }, Alignment.Center) {
+                        if (day == today) Text("今", style = MaterialTheme.typography.labelSmall, color = if (m >= goal * 0.6f) (if (Palette.dark) Fixed.Ink else Color.White) else Palette.Ink)
                     }
                 }
             }

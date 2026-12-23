@@ -68,4 +68,4 @@ fun StaffView(
     }
 }
 
-private fun DrawScope.line(x0: Float, x1: Float, y: Float, w: Float) = drawLine(Color(0xFF4A4F5E), Offset(x0, y), Offset(x1, y), w)
+private fun DrawScope.line(x0: Float, x1: Float, y: Float, w: Float) = drawLine(Palette.Muted, Offset(x0, y), Offset(x1, y), w)

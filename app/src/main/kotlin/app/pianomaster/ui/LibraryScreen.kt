@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,10 +59,13 @@ import app.pianomaster.Container
 import app.pianomaster.data.LibraryItem
 import app.pianomaster.data.PieceProgress
 import app.pianomaster.data.nfc
+import app.pianomaster.score.Difficulty
+import app.pianomaster.score.Timeline
 import app.pianomaster.score.content.Shelf
 import app.pianomaster.score.content.Songs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private class Entry(val id: String, val title: String, val sub: String, val difficulty: Int, val item: LibraryItem?)
 
@@ -69,6 +75,7 @@ private enum class Filter(val label: String) { ALL("全部"), MINE("我的曲谱
 fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, scan: () -> Unit) {
     val mine by app.library.items.collectAsStateWithLifecycle()
     val progress by app.progress.state.collectAsStateWithLifecycle()
+    val pairing by app.mac.data.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var byDifficulty by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +87,8 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     val imported = mine.sortedByDescending { it.addedAt }.map {
         Entry(it.id, it.title, listOf(it.composer, "${it.measures} 小节", "%d:%02d".format(it.seconds / 60, it.seconds % 60)).filter(String::isNotEmpty).joinToString(" · "), it.difficulty, it)
     }
-    fun builtin(s: Shelf) = Songs.all.filter { it.shelf == s }.map { Entry(it.id, it.title, it.composer, it.difficulty, null) }
+    val levels = rememberSongLevels()
+    fun builtin(s: Shelf) = Songs.all.filter { it.shelf == s }.map { Entry(it.id, it.title, it.composer, levels[it.id] ?: (it.difficulty * 2), null) }
     val shown = when (filter) {
         Filter.ALL -> imported + builtin(Shelf.SONG) + builtin(Shelf.TECHNIQUE)
         Filter.MINE -> imported
@@ -120,7 +128,7 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     }
     exporting?.let { e -> ExportDialog(app, e.id, e.title) { exporting = null } }
     deleting?.let { d ->
-        AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text(if (app.mac.data.value.mac == null) "只删除应用里的这一份，原文件不受影响。练习记录会保留。" else "已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。") },
+        AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text(if (pairing.mac == null) "只删除应用里的这一份，原文件不受影响。练习记录会保留。" else "已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。") },
             confirmButton = { TextButton({ app.library.remove(d.id); deleting = null }) { Text("删除", color = Palette.Bad) } },
             dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
     }
@@ -132,8 +140,17 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     }
 }
 
+/** 内置曲目的难度，按曲谱实际算，和曲目主页一致。在后台算一次，之后一直留着。 */
 @Composable
-fun DifficultyDots(level: Int) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+fun rememberSongLevels(): Map<String, Int> {
+    var levels by remember { mutableStateOf(songLevels) }
+    LaunchedEffect(Unit) { if (levels.isEmpty()) levels = withContext(Dispatchers.Default) { Songs.all.associate { s -> s.id to s.build().let { Difficulty.of(it, Timeline.of(it)) }.coerceAtMost(s.difficulty * 2) } }.also { songLevels = it } }
+    return levels
+}
+private var songLevels: Map<String, Int> = emptyMap()
+
+@Composable
+fun DifficultyDots(level: Int) = Row(Modifier.semantics { contentDescription = "难度：${difficultyWord(level)}" }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
     val filled = (level + 1) / 2
     repeat(5) { i -> Canvas(Modifier.size(7.dp)) { drawCircle(if (i < filled) Palette.Amber else Palette.Line) } }
 }
@@ -141,7 +158,7 @@ fun DifficultyDots(level: Int) = Row(horizontalArrangement = Arrangement.spacedB
 @Composable
 private fun PieceCard(e: Entry, p: PieceProgress?, open: () -> Unit, rename: () -> Unit, delete: () -> Unit, export: () -> Unit, part: (Int) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Card(open, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(open, colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
         Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

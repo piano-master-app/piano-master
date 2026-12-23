@@ -107,7 +107,7 @@ private fun ColumnScope.Question(title: String, note: String?, content: @Composa
 
 @Composable
 private fun Choice(title: String, note: String, selected: Boolean, onClick: () -> Unit) = Surface(
-    onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.White,
+    onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Palette.Card,
     border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Palette.Right else Palette.Line),
 ) {
     Row(Modifier.padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +179,7 @@ private fun ConnectGuide(app: Container, instrument: Instrument, doneLabel: Stri
 @Composable
 private fun Step(n: Int, title: String, ok: Boolean, content: @Composable () -> Unit) = Row {
     if (ok) Icon(Icons.Rounded.CheckCircle, "完成", Modifier.size(32.dp), tint = Palette.Ok)
-    else Box(Modifier.size(32.dp).clip(CircleShape).background(Palette.Ink), Alignment.Center) { Text("$n", color = Color.White, fontWeight = FontWeight.Bold) }
+    else Box(Modifier.size(32.dp).clip(CircleShape).background(Palette.Night), Alignment.Center) { Text("$n", color = Color.White, fontWeight = FontWeight.Bold) }
     Spacer(Modifier.width(14.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); content() }
 }

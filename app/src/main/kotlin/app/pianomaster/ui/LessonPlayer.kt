@@ -151,7 +151,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
                 // 第一次学完时，正是愿意养成习惯的时候
                 if (!review && app.progress.value.learned.size <= 1 && app.settings.value.reminderAt == null) {
                     Spacer(Modifier.height(20.dp))
-                    Card(Modifier.widthIn(max = 560.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(18.dp)) { ReminderRow(app) } }
+                    Card(Modifier.widthIn(max = 560.dp), colors = CardDefaults.cardColors(containerColor = Palette.Card)) { Column(Modifier.padding(18.dp)) { ReminderRow(app) } }
                 }
                 Spacer(Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -75,6 +75,9 @@ enum class Instrument(val label: String, val note: String) {
     NONE("还没有琴", "先用屏幕上的键盘"),
 }
 
+/** 深浅色。只属于这台设备，不同步。 */
+enum class ThemeMode(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
+
 enum class HintMode(val label: String) { ALWAYS("一直"), STUCK("卡住时"), OFF("关闭") }
 
 @Serializable
@@ -86,6 +89,7 @@ data class Settings(
     val volume: Float = 0.8f,
     val clickVolume: Float = 0.6f,
     val scoreScale: Int = 55,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val showNoteNames: Boolean = true,
     val fingers: FingerMode = FingerMode.KEY,
     val latencyMs: Int = 0,

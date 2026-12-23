@@ -110,7 +110,7 @@ private fun Page(title: String, back: () -> Unit, content: @Composable ColumnSco
         IconButton(back) { Icon(Icons.Rounded.Close, "关闭") }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
 }
 
 /** 连接 Mac：发现、核对数字、已配对后的状态。 */
@@ -170,7 +170,7 @@ fun MacScreen(app: Container, back: () -> Unit) {
                         OutlinedButton({ asking = true }) { Text("取消配对") }
                     }
                 }
-                Text("自动同步：曲谱、练习时长、曲目和课程进度、今天的计划、学习设置。音量、延迟补偿和所用的琴只属于这台设备，不同步。", color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text("自动同步：曲谱、练习时长、曲目和课程进度、今天的计划、学习设置。音量、延迟补偿和所用的琴只属于这台设备，不同步。", Modifier.widthIn(max = 720.dp), color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
             }
             else -> {
                 Panel {
@@ -195,7 +195,7 @@ fun MacScreen(app: Container, back: () -> Unit) {
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) = Card(Modifier.widthIn(max = 720.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun Panel(content: @Composable ColumnScope.() -> Unit) = Card(Modifier.widthIn(max = 720.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
@@ -223,7 +223,7 @@ fun LazyGridScope.scanCards(app: Container, open: (String) -> Unit) = item(span 
         }
         link.jobs.forEach { j ->
             val s = steps[j.id]
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(j.name, fontWeight = FontWeight.SemiBold)
