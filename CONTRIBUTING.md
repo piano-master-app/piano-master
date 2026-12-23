@@ -16,7 +16,7 @@
 
 构建和测试的命令见 [README.md](README.md#构建与测试)。提交前跑一遍单元测试。
 
-- 练习逻辑（`score/`）和同步（`sync/`）在 Mac 仓库里各有一份 Swift 实现，两边必须算出一样的结果。改了这里，
+- 练习逻辑（`score/`）和同步（`sync/`）在 [Mac 仓库](https://github.com/piano-master-app/piano-master-mac)里各有一份 Swift 实现，两边必须算出一样的结果。改了这里，
   要么两边一起改，要么在说明里写清楚还差哪边。核对办法见 Mac 仓库的 `docs/practice-content.md`。
 - 三份格式文档（曲谱、课包、同步协议）两个仓库各有一份，要一起改。
 - 界面颜色都从 `ui/Theme.kt` 取，可点的东西至少 48 dp。

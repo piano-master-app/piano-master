@@ -2,7 +2,7 @@
 
 安卓钢琴学习应用，平板横屏优先，也能在手机上用。免费、开源，不连接任何服务器，没有账号，没有广告；联网权限只用来在局域网里和已配对的 Mac 同步。
 
-*A free, open-source piano learning app for Android tablets: guided courses, MuseScore/MusicXML/MIDI import, MIDI keyboard practice with instant feedback, and a 3D hand demo. The interface is in Chinese. A macOS companion adds sheet-music scanning and sync.*
+*A free, open-source piano learning app for Android tablets: guided courses, MuseScore/MusicXML/MIDI import, MIDI keyboard practice with instant feedback, and a 3D hand demo. The interface is in Chinese. A [macOS companion](https://github.com/piano-master-app/piano-master-mac) adds sheet-music scanning and sync.*
 
 ![每日计划](docs/images/home.png)
 ![练习：五线谱和下落音符](docs/images/practice.png)
@@ -74,7 +74,7 @@
 ./gradlew :score:test -PscoreDir="<曲谱目录>"
 ```
 
-与 Mac 端真正对接的测试由桌面端仓库（`piano-master-mac`）的 `scripts/synctest.sh` 启动。
+与 Mac 端真正对接的测试由[桌面端仓库](https://github.com/piano-master-app/piano-master-mac)的 `scripts/synctest.sh` 启动。
 
 正式签名：在工程根目录新建 `keystore.properties`，写入 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。
 没有该文件时用调试签名，只适合自己安装。
