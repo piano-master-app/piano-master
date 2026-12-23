@@ -1,5 +1,10 @@
 package app.pianomaster.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.toggleable
@@ -216,11 +221,24 @@ fun SettingsScreen(app: Container, openMac: () -> Unit) {
             TextButton({ licenses = true }) { Text("开源许可") }
         }
     }
-    if (licenses) {
-        val context = LocalContext.current
-        val text = remember { context.assets.open("licenses/NOTICE.txt").bufferedReader().readText() }
-        AlertDialog({ licenses = false }, confirmButton = { TextButton({ licenses = false }) { Text("关闭") } }, title = { Text("开源许可") }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) })
-    }
+    if (licenses) Licenses { licenses = false }
+}
+
+/** 声明和各许可证全文，内容来自 assets/licenses。 */
+@Composable
+private fun Licenses(close: () -> Unit) {
+    val context = LocalContext.current
+    val files = remember { context.assets.list("licenses").orEmpty().filter { it.endsWith(".txt") }.sortedBy { if (it == "NOTICE.txt") "" else it } }
+    var file by rememberSaveable { mutableStateOf("NOTICE.txt") }
+    val text = remember(file) { context.assets.open("licenses/$file").bufferedReader().readText() }
+    AlertDialog(close, confirmButton = { TextButton(close) { Text("关闭") } }, title = { Text("开源许可") }, modifier = Modifier.widthIn(max = 720.dp), properties = DialogProperties(usePlatformDefaultWidth = false), text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                for (f in files) FilterChip(f == file, { file = f }, { Text(if (f == "NOTICE.txt") "声明" else f.removeSuffix(".txt")) })
+            }
+            key(file) { SelectionContainer(Modifier.verticalScroll(rememberScrollState())) { Text(text) } }
+        }
+    })
 }
 
 @Composable

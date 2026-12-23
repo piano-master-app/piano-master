@@ -1,15 +1,36 @@
-Verovio 6.5.0
-  https://www.verovio.org  RISM Digital Center
-  许可：LGPL-3.0。以独立文件 engraver/verovio-toolkit-wasm.js 提供，未作修改，可自行替换。
+Piano Master（安卓）
+Copyright (C) 2026 xVanTuring
 
-Salamander Grand Piano
-  作者：Alexander Holm    许可：CC-BY 3.0
-  取自 Tone.js 提供的精简版，已裁掉开头静音、截短并转为 IMA ADPCM。
+本程序是自由软件，以 GNU 通用公共许可证第 3 版（或更新的版本，由你选择）发布，可以自由使用、修改和再分发。
+本程序不提供任何担保，详见许可证全文（GPL-3.0）。
 
-Bravura 音乐字体
-  Steinberg Media Technologies GmbH    许可：SIL Open Font License 1.1
+程序里用到了下面这些作品，它们仍按各自的许可证授权。
 
-OpenPiano（手势演示的动作算法和手模型）
-  https://github.com/qiao/openpiano  Copyright (c) 2026 OpenPiano Contributors
-  许可：MIT，全文见 OpenPiano-MIT.txt。动作算法已改写并按教学需要调整。
-  手模型取自 Blender Studio Human Base Meshes 的 “Hand - Realistic”（Dan Ulrich），许可：CC0 1.0。
+Verovio 6.5.0　排版曲谱
+  https://www.verovio.org　RISM Digital Center
+  许可：LGPL-3.0。独立文件 engraver/verovio-toolkit-wasm.js，未作修改，可以自行替换。
+  源代码：https://github.com/rism-digital/verovio
+
+Salamander Grand Piano　钢琴音色
+  作者：Alexander Holm
+  许可：CC BY 3.0，https://creativecommons.org/licenses/by/3.0/
+  改动：取自 Tone.js 提供的精简版，裁掉开头静音、截短，转为 IMA ADPCM。
+
+Bravura　乐谱字体
+  Copyright (c) Steinberg Media Technologies GmbH
+  许可：SIL Open Font License 1.1
+
+OpenPiano　手势演示的动作算法
+  https://github.com/qiao/openpiano　Copyright (c) 2026 OpenPiano Contributors
+  许可：MIT。算法已改写，并按教学需要调整。
+
+Hand - Realistic　手的三维模型
+  作者：Dan Ulrich，出自 Blender Studio Human Base Meshes
+  许可：CC0 1.0
+
+AndroidX、Jetpack Compose、Material 图标　Copyright (C) The Android Open Source Project
+Kotlin、kotlinx.coroutines、kotlinx.serialization　Copyright (C) JetBrains s.r.o.
+Guava ListenableFuture（Google）、JSpecify
+  许可：Apache License 2.0，未作修改。
+
+内置曲目是民歌、童谣和已进入公有领域的作品，由本项目重新记谱。

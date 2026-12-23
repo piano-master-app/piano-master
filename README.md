@@ -1,6 +1,13 @@
 # Piano Master
 
-Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连接任何服务器，没有账号；联网权限只用来在局域网里和已配对的 Mac 同步。
+安卓钢琴学习应用，平板横屏优先，也能在手机上用。免费、开源，不连接任何服务器，没有账号，没有广告；联网权限只用来在局域网里和已配对的 Mac 同步。
+
+*A free, open-source piano learning app for Android tablets: guided courses, MuseScore/MusicXML/MIDI import, MIDI keyboard practice with instant feedback, and a 3D hand demo. The interface is in Chinese. A macOS companion adds sheet-music scanning and sync.*
+
+![每日计划](docs/images/home.png)
+![练习：五线谱和下落音符](docs/images/practice.png)
+
+目前是早期版本：功能基本齐了，但还没有请钢琴老师审过课程讲解和手势，真实 USB 电钢琴也测得不多。
 
 ## 功能
 
@@ -67,8 +74,7 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连
 ./gradlew :score:test -PscoreDir="<曲谱目录>"
 ```
 
-与 Mac 端真正对接的测试由桌面端仓库的 `scripts/synctest.sh` 启动。
-桌面端在 `/Users/xvan/agents-home/piano-master-mac`。
+与 Mac 端真正对接的测试由桌面端仓库（`piano-master-mac`）的 `scripts/synctest.sh` 启动。
 
 正式签名：在工程根目录新建 `keystore.properties`，写入 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。
 没有该文件时用调试签名，只适合自己安装。
@@ -80,6 +86,15 @@ adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es do 
 adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es play "0:60+48,600:62"
 ```
 
-## 第三方内容
+## 参与
 
-见 `app/src/main/assets/licenses/NOTICE.txt`：Verovio（LGPL-3.0）、Salamander Grand Piano（CC-BY 3.0）、Bravura（OFL 1.1）、OpenPiano（MIT，手模型 CC0）。
+见 [CONTRIBUTING.md](CONTRIBUTING.md)。最需要的是：钢琴老师对讲解和手势的意见，以及在各种电钢琴、平板上的试用结果。
+
+## 许可
+
+Copyright (C) 2026 xVanTuring。以 [GPL-3.0](LICENSE) 或更新版本发布，不提供任何担保。
+
+用到的第三方作品和它们的许可证见 [NOTICE.txt](app/src/main/assets/licenses/NOTICE.txt)，应用里在“设置 → 开源许可”也能看到：
+Verovio（LGPL-3.0）、Salamander Grand Piano（CC BY 3.0）、Bravura（OFL 1.1）、OpenPiano（MIT）、手模型（CC0）、AndroidX 和 Kotlin（Apache-2.0）。
+
+你用本应用制作或导出的曲谱、课包归你自己，不受本许可证约束。
