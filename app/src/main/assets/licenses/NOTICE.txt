@@ -8,3 +8,8 @@ Salamander Grand Piano
 
 Bravura 音乐字体
   Steinberg Media Technologies GmbH    许可：SIL Open Font License 1.1
+
+OpenPiano（手势演示的动作算法和手模型）
+  https://github.com/qiao/openpiano  Copyright (c) 2026 OpenPiano Contributors
+  许可：MIT，全文见 OpenPiano-MIT.txt。动作算法已改写并按教学需要调整。
+  手模型取自 Blender Studio Human Base Meshes 的 “Hand - Realistic”（Dan Ulrich），许可：CC0 1.0。

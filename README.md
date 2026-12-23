@@ -28,6 +28,7 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连
 - **两种显示**：五线谱、下落音符，可以同时显示；音符旁可标音名，字母或唱名可选
 - **针对性练习**：分手练、变速、选段循环、达标自动提速、按小节统计并一键重练薄弱处
 - **琴键提示**：一直亮、卡住时才亮、关闭
+- **手势演示**：3D 双手示范怎么弹，三个角度，试听和慢练时默认显示，见 [docs/hand-motion.md](docs/hand-motion.md)
 - **推荐指法**：曲谱没标指法时自动推荐，可选只标关键处或全部
 - **深浅色**：跟随系统，也可以在设置里固定；曲谱一起变
 - **其他**：识谱练习、和弦识别、音阶和哈农
@@ -81,4 +82,4 @@ adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es pla
 
 ## 第三方内容
 
-见 `app/src/main/assets/licenses/NOTICE.txt`：Verovio（LGPL-3.0）、Salamander Grand Piano（CC-BY 3.0）、Bravura（OFL 1.1）。
+见 `app/src/main/assets/licenses/NOTICE.txt`：Verovio（LGPL-3.0）、Salamander Grand Piano（CC-BY 3.0）、Bravura（OFL 1.1）、OpenPiano（MIT，手模型 CC0）。

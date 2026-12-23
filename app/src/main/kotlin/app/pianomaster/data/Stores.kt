@@ -1,5 +1,6 @@
 package app.pianomaster.data
 
+import app.pianomaster.practice.HandAngle
 import app.pianomaster.score.content.CoursePack
 import app.pianomaster.score.content.BuiltinCourse
 import app.pianomaster.score.ScoreFormatException
@@ -93,6 +94,10 @@ data class Settings(
     val clickVolume: Float = 0.6f,
     val scoreScale: Int = 55,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** 手势演示：试听和慢练时、跟拍时显不显示，从哪个角度看。只属于这台设备。 */
+    val hands: Boolean = true,
+    val handsInTempo: Boolean = false,
+    val handAngle: HandAngle = HandAngle.PLAYER,
     val showNoteNames: Boolean = true,
     val fingers: FingerMode = FingerMode.KEY,
     val latencyMs: Int = 0,

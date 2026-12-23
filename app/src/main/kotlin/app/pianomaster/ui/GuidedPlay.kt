@@ -65,6 +65,9 @@ fun GuidedPlay(
     @Suppress("NAME_SHADOWING") val view = if (short && view == PlayView.BOTH) PlayView.FALL else view
     val c = rememberController(app, score, timeline, pieceId, config, range, hints)
     val settings by app.settings.state.collectAsStateWithLifecycle()
+    // 矮屏放不下手势
+    val canHands = canShowHands() && !short
+    val hands = canHands && settings.handsOn(c.mode)
     val shown = remember(range) { timeline.notes.filter { n -> range == null || timeline.measures[n.measure].written.index in range }.ifEmpty { timeline.notes } }
     val layout = rememberLayout(shown.minOf { it.midi }, shown.maxOf { it.midi }, 24)
     var touched by remember { mutableStateOf(false) }
@@ -84,12 +87,15 @@ fun GuidedPlay(
             }
             if (c.mode != PracticeMode.WAIT) BeatDots(c)
             if (touched && c.mode != PracticeMode.WAIT) FilledIconButton({ c.toggle() }, Modifier.padding(start = 12.dp).size(48.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) "暂停" else "播放") }
+            if (canHands) HandToggle(hands, Modifier.padding(start = 12.dp)) { app.settings.update { it.withHands(c.mode, !hands) } }
             TextButton(onDone, Modifier.padding(start = 8.dp)) { Text("跳过") }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
                 if (view != PlayView.FALL) ScorePane(app, c, Modifier.weight(1f).fillMaxWidth()) { }
-                if (view != PlayView.STAFF) NoteFall(c, layout, Modifier.weight(if (view == PlayView.BOTH) 0.8f else 1f).fillMaxWidth(), settings.fingers != FingerMode.OFF)
+                if (hands) HandDemo(app, c, Modifier.weight(1.15f).fillMaxWidth())
+                // 开着手势时，“两者”里的下落音符让位给手
+                if (view == PlayView.FALL || (view == PlayView.BOTH && !hands)) NoteFall(c, layout, Modifier.weight(if (view == PlayView.BOTH) 0.8f else 1f).fillMaxWidth(), settings.fingers != FingerMode.OFF)
             }
             if (c.countdown > 0 && c.playing) CountIn(c.countdown, Modifier.align(Alignment.Center))
             val r = c.result

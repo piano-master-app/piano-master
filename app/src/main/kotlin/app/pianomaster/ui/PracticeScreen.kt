@@ -1,5 +1,6 @@
 package app.pianomaster.ui
 
+import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.verticalScroll
@@ -172,6 +173,7 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val short = maxHeight < 520.dp
         val wide = maxWidth >= 840.dp
+        val hands = canShowHands() && !short && settings.handsOn(c.mode)
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (short) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
@@ -199,8 +201,9 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                             else { c.pause(); if (view == ScoreViewMode.FALL) view = ScoreViewMode.STAFF; picking = true }
                         },
                     )
+                    if (hands) HandDemo(app, c, Modifier.weight(1.15f).fillMaxWidth())
                     // 下落区紧贴键盘，音符正好落在对应的琴键上
-                    if (view != ScoreViewMode.STAFF) NoteFall(c, layout, Modifier.weight(if (view == ScoreViewMode.BOTH) 0.8f else 1f).fillMaxWidth(), settings.fingers != FingerMode.OFF)
+                    if (view == ScoreViewMode.FALL || (view == ScoreViewMode.BOTH && !hands)) NoteFall(c, layout, Modifier.weight(if (view == ScoreViewMode.BOTH) 0.8f else 1f).fillMaxWidth(), settings.fingers != FingerMode.OFF)
                 }
                 Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (picking) Banner(if (pickStart == null) "点选循环的第一个小节" else "再点选最后一个小节", Modifier) { endPick() }
@@ -296,6 +299,7 @@ private fun Controls(app: Container, c: PracticeController, picking: Boolean, on
         Toggle(picking || c.loop != null, "循环", Icons.Rounded.Repeat, onLoop)
         if (c.loop != null && c.mode == PracticeMode.TEMPO) Toggle(c.autoSpeedUp, "达标提速", Icons.Rounded.TrendingUp) { c.toggleAutoSpeedUp() }
         Toggle(c.metronome, "节拍器", Icons.Rounded.Timer) { c.toggleMetronome() }
+        if (canShowHands() && !shortScreen()) s.handsOn(c.mode).let { on -> HandToggle(on) { app.settings.update { it.withHands(c.mode, !on) } } }
         Box {
             Toggle(false, "显示", Icons.Rounded.Tune) { menu = true }
             DropdownMenu(menu, { menu = false }) {
@@ -323,6 +327,11 @@ private fun Option(title: String, note: String?, control: @Composable () -> Unit
 @Composable
 private fun Toggle(on: Boolean, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
     FilterChip(on, onClick, { Text(label) }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) }, modifier = Modifier.minimumInteractiveComponentSize().height(40.dp))
+
+/** 开关手势演示。 */
+@Composable
+fun HandToggle(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    FilterChip(on, onClick, { Text("手势") }, leadingIcon = { Icon(Icons.Rounded.PanTool, null, Modifier.size(18.dp)) }, modifier = modifier.minimumInteractiveComponentSize().height(40.dp))
 
 @Composable
 fun Stars(n: Int, size: Int = 36) = Row {
