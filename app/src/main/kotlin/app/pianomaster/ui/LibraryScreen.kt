@@ -84,7 +84,7 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     var renaming by remember { mutableStateOf<LibraryItem?>(null) }
     var exporting by remember { mutableStateOf<Entry?>(null) }
 
-    val imported = mine.sortedByDescending { it.addedAt }.map {
+    val imported = mine.filter { !it.isCourse }.sortedByDescending { it.addedAt }.map {
         Entry(it.id, it.title, listOf(it.composer, "${it.measures} 小节", "%d:%02d".format(it.seconds / 60, it.seconds % 60)).filter(String::isNotEmpty).joinToString(" · "), it.difficulty, it)
     }
     val levels = rememberSongLevels()
@@ -126,7 +126,7 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
             }
         }
     }
-    exporting?.let { e -> ExportDialog(app, e.id, e.title) { exporting = null } }
+    exporting?.let { e -> ScoreExportDialog(app, e.id, e.title) { exporting = null } }
     deleting?.let { d ->
         AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text(if (pairing.mac == null) "只删除应用里的这一份，原文件不受影响。练习记录会保留。" else "已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。") },
             confirmButton = { TextButton({ app.library.remove(d.id); deleting = null }) { Text("删除", color = Palette.Bad) } },

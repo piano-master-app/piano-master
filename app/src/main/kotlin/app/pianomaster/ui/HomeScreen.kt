@@ -106,8 +106,10 @@ fun HomeScreen(app: Container, start: (PlanItem) -> Unit, piece: (String) -> Uni
     val items by app.library.items.collectAsStateWithLifecycle()
     val settings = app.settings.collectSettings()
     val levels = rememberSongLevels()
-    fun titleOf(id: String) = items.firstOrNull { it.id == id }?.title ?: Songs.find(id)?.title
-    LaunchedEffect(settings.level, settings.dailyGoalMinutes, LocalDate.now()) { app.progress.ensurePlan(settings, ::titleOf) }
+    fun titleOf(id: String) = items.firstOrNull { it.id == id }?.title ?: Songs.find(id)?.title ?: app.courses.pieceTitle(id)
+    val packs by app.courses.packs.collectAsStateWithLifecycle()
+    // 等课包读完再安排，否则会漏掉正在学的课包
+    LaunchedEffect(settings.level, settings.dailyGoalMinutes, LocalDate.now(), packs != null) { if (packs != null) app.progress.ensurePlan(settings, app.courses, ::titleOf) }
     val plan = progress.plan
     val todo = plan?.items?.firstOrNull { it.key !in plan.done }
     val minutes = progress.minutesOn(LocalDate.now())

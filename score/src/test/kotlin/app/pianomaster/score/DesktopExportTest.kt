@@ -1,8 +1,14 @@
 package app.pianomaster.score
 
+import app.pianomaster.score.content.rangeOf
 import app.pianomaster.score.content.FindKeysStep
 import app.pianomaster.score.content.InfoStep
 import app.pianomaster.score.content.LessonStep
+import app.pianomaster.score.content.BuiltinCourse
+import app.pianomaster.score.content.CourseInfo
+import app.pianomaster.score.content.CourseMaker
+import app.pianomaster.score.content.CoursePack
+import app.pianomaster.score.content.Lesson
 import app.pianomaster.score.content.Lessons
 import app.pianomaster.score.content.PlayStep
 import app.pianomaster.score.content.ReadNotesStep
@@ -68,23 +74,7 @@ class DesktopExportTest {
 
     // ---- 课程与曲目 ----
 
-    /** 曲谱文件名与内容；内容相同的只存一份。 */
-    private class Scores {
-        val names = LinkedHashMap<String, String>()
-        val built = LinkedHashMap<String, Score>()
-
-        fun add(name: String, s: Score): String {
-            // 排版用的 MusicXML 里没有曲名和作者，桌面端只有这一份文件，所以补上
-            val info = "<work><work-title>${Xml.escape(s.title)}</work-title></work>" +
-                if (s.composer.isEmpty()) "" else "<identification><creator type=\"composer\">${Xml.escape(s.composer)}</creator></identification>"
-            val head = "<score-partwise version=\"4.0\">"
-            check(head in s.engravingXml)
-            val xml = s.engravingXml.replaceFirst(head, head + info)
-            return names.getOrPut(xml) { check(name !in built); built[name] = s; name }
-        }
-    }
-
-    private fun scores() = Scores().also { all ->
+    private fun scores() = BuiltinCourse.Scores().also { all ->
         for (p in Songs.all) all.add(p.id, p.build())
         for (l in Lessons.all) l.steps.forEachIndexed { i, s -> if (s is PlayStep) all.add("${l.id}-${i + 1}", s.score()) }
     }
@@ -94,18 +84,8 @@ class DesktopExportTest {
         val songs = Songs.all.map {
             obj("id" to it.id, "title" to it.title, "composer" to it.composer, "difficulty" to it.difficulty, "shelf" to it.shelf, "score" to all.add(it.id, it.build()))
         }
-        fun step(l: String, i: Int, s: LessonStep) = when (s) {
-            is InfoStep -> obj("type" to "info", "title" to s.title, "text" to s.text,
-                "keys" to s.keys.map { obj("midi" to it.midi, "label" to it.label, "hand" to it.hand) }, "staff" to s.staff, "picture" to s.picture, "checks" to s.checks)
-            is TryKeysStep -> obj("type" to "tryKeys", "title" to s.title, "text" to s.text, "count" to s.count)
-            is FindKeysStep -> obj("type" to "findKeys", "title" to s.title,
-                "prompts" to s.prompts.map { obj("text" to it.text, "midi" to it.midi, "anyOctave" to it.anyOctave) })
-            is ReadNotesStep -> obj("type" to "readNotes", "title" to s.title, "pool" to s.pool, "count" to s.count, "hints" to s.hints)
-            is PlayStep -> obj("type" to "play", "title" to s.title, "text" to s.text, "hands" to s.hands.sorted(), "mode" to s.mode, "anyPitch" to s.anyPitch,
-                "passPercent" to s.passPercent, "view" to s.view, "speed" to s.speed, "score" to all.add("$l-${i + 1}", s.score()))
-        }
         val units = Lessons.units.map { u ->
-            obj("title" to u.title, "lessons" to u.lessons.map { l -> obj("id" to l.id, "title" to l.title, "goal" to l.goal, "steps" to l.steps.mapIndexed { i, s -> step(l.id, i, s) }) })
+            obj("title" to u.title, "lessons" to u.lessons.map { l -> obj("id" to l.id, "title" to l.title, "goal" to l.goal, "steps" to l.steps.mapIndexed { i, s -> BuiltinCourse.step(s, "${l.id}-${i + 1}", all) }) })
         }
         write("Resources/content/lessons.json", pretty.encodeToString(JsonElement.serializer(), json(units)) + "\n")
         write("Resources/content/songs.json", pretty.encodeToString(JsonElement.serializer(), json(songs)) + "\n")
@@ -262,6 +242,37 @@ class DesktopExportTest {
         }
         assertEquals(inputs().count { it.name.startsWith("bad") }, rows.count { "error" in it })
         write("docs/practice-vectors/importers.json", lines(rows))
+    }
+
+    // ---- 核对数据：课包 ----
+
+    private fun lesson(l: Lesson) = obj("id" to l.id, "title" to l.title, "goal" to l.goal, "piece" to l.piece, "review" to l.reviewSteps.map { it.title }, "steps" to l.steps.map { s ->
+        when (s) {
+            is InfoStep -> arr("info", s.title, s.text, s.keys.map { arr(it.midi, it.label, it.hand) }, s.staff, s.picture, s.checks, s.score?.invoke()?.let { arr(it.title, it.rangeOf(s.measures)) }, s.measures)
+            is TryKeysStep -> arr("tryKeys", s.title, s.text, s.count)
+            is FindKeysStep -> arr("findKeys", s.title, s.prompts.map { arr(it.text, it.midi, flag(it.anyOctave)) })
+            is ReadNotesStep -> arr("readNotes", s.title, s.pool, s.count, flag(s.hints))
+            is PlayStep -> arr("play", s.title, s.text, s.hands.sorted(), s.mode, flag(s.anyPitch), s.passPercent, s.view, s.speed, s.measures, s.score().let { arr(it.title, it.composer, it.noteCount, it.rangeOf(s.measures)) })
+        }
+    })
+
+    @Test fun courses() {
+        val packs = CourseSamples.all.map { (name, bytes) ->
+            val data = Base64.getEncoder().encodeToString(bytes)
+            try {
+                val p = CoursePack.read(bytes); p.verify()
+                val i = p.info
+                obj("name" to name, "data" to data, "info" to arr(i.id, i.title, i.author, i.about, i.credits, i.units.map { it.title }), "lessons" to p.lessons.map(::lesson), "next" to p.next(p.lessons[0].id)?.id,
+                    "explanations" to i.units.flatMap { u -> u.lessons.map { it.explanation } },
+                    // 改讲解：写新的、清空
+                    "explained" to listOf("新的讲解", "").map { t -> i.units.flatMap { u -> u.lessons.map { l -> l.explained(t).steps } } })
+            } catch (e: ScoreFormatException) { obj("name" to name, "data" to data, "error" to e.message) }
+        }
+        val made = listOf("twinkle", "buns").map { id ->
+            val song = Songs.find(id)!!
+            obj("score" to id, "lesson" to Json.encodeToJsonElement(app.pianomaster.score.content.CourseLesson.serializer(), CourseMaker.lesson("7", song.title, "目标", if (id == "buns") "" else "先看右手。", song.build())))
+        }
+        write("docs/practice-vectors/courses.json", pretty.encodeToString(JsonElement.serializer(), obj("packs" to packs, "made" to made)) + "\n")
     }
 
     // ---- 核对数据：练习过程 ----
@@ -459,8 +470,10 @@ class DesktopExportTest {
             val learned = learneds[k % learneds.size]
             val p = pieces.take((k / 2) % 4)
             k++
-            val plan = DailyPlan.build(level, minutes, today, done.toSet(), learned, p)
-            out.add(obj("level" to level, "minutes" to minutes, "today" to today, "done" to done.size.let { n -> if (done == ids.take(n)) n else -n }, "learned" to learned.map { arr(it.lesson, it.day, it.round) },
+            // 每三组里有一组在学课包
+            val courses = if (k % 3 == 0) listOf(CourseNext("c:1", "第 1 条", "课包甲"), CourseNext("d:2", "第 2 条", "课包乙")) else emptyList()
+            val plan = DailyPlan.build(level, minutes, today, done.toSet(), learned, p, courses) { id -> if (id == "不存在") null else Lessons.find(id)?.title }
+            out.add(obj("courses" to courses.map { arr(it.lesson, it.title, it.course) }, "level" to level, "minutes" to minutes, "today" to today, "done" to done.size.let { n -> if (done == ids.take(n)) n else -n }, "learned" to learned.map { arr(it.lesson, it.day, it.round) },
                 "pieces" to p.map { arr(it.first, it.second, it.third) }, "plan" to plan.map { arr(it.kind, it.target, it.title, it.reason, it.minutes, it.key) },
                 "next" to DailyPlan.nextLessons(level, done.toSet()).take(3).map { it.id }))
         }

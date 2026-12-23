@@ -11,10 +11,13 @@ sealed interface LessonStep { val title: String }
 
 enum class Picture { POSTURE, HAND_SHAPE, RIGHT_FINGERS, LEFT_FINGERS, BOTH_HANDS, NOTE_VALUES, EIGHTHS, DOTTED, GRAND_STAFF }
 
-/** 讲解页，可附插图、键盘图和五线谱图。[checks] 是需要学习者自己确认的动作，应用看不到姿势，只能提醒。 */
+/** 曲谱上标的小节号 → 小节序号。[numbers] 为 null 是整首，返回 null；一个都对不上也返回 null。 */
+fun Score.rangeOf(numbers: IntRange?): IntRange? = numbers?.let { n -> measures.filter { it.number in n }.takeIf { it.isNotEmpty() }?.let { it.first().index..it.last().index } }
+
+/** 讲解页，可附插图、键盘图和五线谱图；课包里还可以附曲谱，标出 [measures] 那几小节。[checks] 是需要学习者自己确认的动作，应用看不到姿势，只能提醒。 */
 class InfoStep(
     override val title: String, val text: String, val keys: List<KeyHint> = emptyList(), val staff: List<Int> = emptyList(),
-    val picture: Picture? = null, val checks: List<String> = emptyList(),
+    val picture: Picture? = null, val checks: List<String> = emptyList(), val score: (() -> Score)? = null, val measures: IntRange? = null,
 ) : LessonStep
 
 /** 随便按几个键，听听高低。第一次打开就能弹响，比先读说明重要。 */
@@ -35,10 +38,20 @@ enum class PlayView { FALL, BOTH, STAFF }
 class PlayStep(
     override val title: String, val text: String, val hands: Set<Hand> = setOf(Hand.RIGHT, Hand.LEFT),
     val mode: PracticeMode = PracticeMode.WAIT, val anyPitch: Boolean = false, val passPercent: Int = 80, val view: PlayView = PlayView.STAFF,
-    val speed: Double = 1.0, val score: () -> Score,
+    val speed: Double = 1.0,
+    /** 只弹其中几小节：曲谱上标的小节号，含两端；null 为整首。 */
+    val measures: IntRange? = null,
+    val score: () -> Score,
 ) : LessonStep
 
-class Lesson(val id: String, val title: String, val goal: String, val steps: List<LessonStep>)
+/** @param piece 课包里这一课主要弹的曲子，可以打开它的主页分段细练；内置课程没有 */
+class Lesson(val id: String, val title: String, val goal: String, val steps: List<LessonStep>, val piece: String? = null) {
+    /** 复习时做的部分：只动手，不重看讲解。课包一课的步骤多，只做最后两步。 */
+    val reviewSteps: List<LessonStep> by lazy {
+        val hands = steps.filter { it !is InfoStep && it !is TryKeysStep && (it as? PlayStep)?.mode != PracticeMode.LISTEN }
+        (if (piece != null) hands.takeLast(2) else hands).ifEmpty { steps }
+    }
+}
 class LessonUnit(val title: String, val lessons: List<Lesson>)
 
 object Lessons {

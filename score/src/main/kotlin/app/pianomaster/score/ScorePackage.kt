@@ -3,12 +3,6 @@ package app.pianomaster.score
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.w3c.dom.Element
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.util.zip.CRC32
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
 /** 附加信息。字段说明见 docs/score-format.md；读取时忽略不认识的字段。 */
 @Serializable
@@ -82,6 +76,15 @@ object ScorePackage {
         return out
     }
 
+    /** 去掉照片和核对位置，只留曲谱：放进课包给别人时用。不是交换文件就原样返回。 */
+    fun withoutPhotos(bytes: ByteArray): ByteArray {
+        val old = manifest(bytes) ?: return bytes
+        val all = LinkedHashMap<String, ByteArray>()
+        entries(bytes) { name, data -> if (name != "mimetype" && !name.startsWith("pianomaster/")) all[name] = data() }
+        all[MANIFEST] = json.encodeToString(PackageManifest.serializer(), old.copy(pages = emptyList(), positions = emptyMap(), source = old.source.copy(name = ""))).toByteArray()
+        return zip(all)
+    }
+
     private val container = """<?xml version="1.0" encoding="UTF-8"?>
 <container><rootfiles><rootfile full-path="$SCORE" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>
 """
@@ -105,39 +108,6 @@ object ScorePackage {
         return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + Xml.serialize(root)).toByteArray()
     }
 
-    private fun zip(files: Map<String, ByteArray>): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { z ->
-            // MusicXML 规范：第一项是不压缩的 mimetype
-            val mime = MIME.toByteArray()
-            z.putNextEntry(ZipEntry("mimetype").apply {
-                method = ZipEntry.STORED; size = mime.size.toLong(); compressedSize = size; crc = CRC32().also { it.update(mime) }.value
-            })
-            z.write(mime); z.closeEntry()
-            for ((name, data) in files) { z.putNextEntry(ZipEntry(name)); z.write(data); z.closeEntry() }
-        }
-        return out.toByteArray()
-    }
-
-    private fun entries(bytes: ByteArray, each: (String, () -> ByteArray) -> Unit) {
-        var total = 0L
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            while (true) {
-                val e = zip.nextEntry ?: break
-                if (e.isDirectory) continue
-                each(e.name) {
-                    val out = ByteArrayOutputStream()
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val n = zip.read(buf)
-                        if (n < 0) break
-                        total += n
-                        if (total > ScoreImporter.MAX_BYTES * 4L) throw ScoreFormatException("压缩包解压后过大")
-                        out.write(buf, 0, n)
-                    }
-                    out.toByteArray()
-                }
-            }
-        }
-    }
+    private fun zip(files: Map<String, ByteArray>) = ZipFiles.write(MIME, files)
+    private fun entries(bytes: ByteArray, each: (String, () -> ByteArray) -> Unit) = ZipFiles.each(bytes, each)
 }

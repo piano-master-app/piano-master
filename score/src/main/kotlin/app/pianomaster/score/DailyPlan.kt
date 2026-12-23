@@ -20,6 +20,9 @@ data class PlanItem(val kind: Kind, val target: String, val title: String, val r
 /** @param day 学会或上次复习的日期（从某天起的天数） @param round 已复习几轮 */
 class Learned(val lesson: String, val day: Long, val round: Int)
 
+/** 正在学的课包里的下一课。 */
+class CourseNext(val lesson: String, val title: String, val course: String)
+
 /** 安排每天练什么：热身、到期的复习、新课、正在学的曲子、识谱，按可用时间取舍。 */
 object DailyPlan {
     /** 间隔复习：学会后第 1、3、7、16、35 天各复习一次。 */
@@ -33,9 +36,14 @@ object DailyPlan {
         return (Lessons.all.drop(start) + Lessons.all.take(start)).filter { it.id !in done }
     }
 
-    /** @param pieces 正在学的曲子，最近练的在前：id、曲名、下一步 */
+    /**
+     * @param pieces 正在学的曲子，最近练的在前：id、曲名、下一步
+     * @param courses 正在学的课包，最近学的在前
+     * @param titleOf 课名，用来找要复习的课；找不到的（课包已删除）不安排
+     */
     fun build(
         level: Level, minutes: Int, today: Long, lessonsDone: Set<String>, learned: List<Learned>, pieces: List<Triple<String, String, String>>,
+        courses: List<CourseNext> = emptyList(), titleOf: (String) -> String? = { Lessons.find(it)?.title },
     ): List<PlanItem> {
         val out = ArrayList<PlanItem>()
         val lessons = nextLessons(level, lessonsDone)
@@ -48,10 +56,14 @@ object DailyPlan {
             val id = list[Math.floorMod(today, list.size.toLong()).toInt()]
             Songs.find(id)?.let { out.add(PlanItem(PlanItem.Kind.WARMUP, id, it.title, "热身，让手指先活动开", 3)) }
         }
-        learned.filter { due(it, today) }.sortedBy { it.day + INTERVALS[it.round] }.take(if (minutes >= 20) 2 else 1).forEach { l ->
-            Lessons.find(l.lesson)?.let { out.add(PlanItem(PlanItem.Kind.REVIEW, l.lesson, "复习：${it.title}", if (today - l.day <= 1) "昨天学的，趁热巩固" else "${today - l.day} 天没练了，防止忘记", 3)) }
+        learned.filter { due(it, today) && titleOf(it.lesson) != null }.sortedBy { it.day + INTERVALS[it.round] }.take(if (minutes >= 20) 2 else 1).forEach { l ->
+            titleOf(l.lesson)?.let { out.add(PlanItem(PlanItem.Kind.REVIEW, l.lesson, "复习：$it", if (today - l.day <= 1) "昨天学的，趁热巩固" else "${today - l.day} 天没练了，防止忘记", 3)) }
         }
-        if (next != null) out.add(PlanItem(PlanItem.Kind.LESSON, next.id, next.title, next.goal, 6))
+        // 入门课程和课包都在学：时间够就各一课，不够就隔天轮换
+        val course = courses.firstOrNull()
+        val both = next != null && course != null && minutes >= 20
+        if (next != null && (course == null || both || Math.floorMod(today, 2L) == 0L)) out.add(PlanItem(PlanItem.Kind.LESSON, next.id, next.title, next.goal, 6))
+        if (course != null && (next == null || both || Math.floorMod(today, 2L) == 1L)) out.add(PlanItem(PlanItem.Kind.LESSON, course.lesson, course.title, course.course, 8))
         pieces.take(if (minutes >= 30) 2 else 1).forEach { (id, title, step) -> out.add(PlanItem(PlanItem.Kind.PIECE, id, title, "接着学：$step", 6)) }
         if (knowsStaff && minutes >= 15) out.add(PlanItem(PlanItem.Kind.READING, "quick", "识谱 20 题", "看谱越快，学新曲子越轻松", 2))
         // 时间不够时按重要性去掉：识谱、热身、第二个复习
@@ -61,7 +73,7 @@ object DailyPlan {
             if (i >= 0) out.removeAt(i) else drop.removeFirst()
         }
         // 时间还有富余（多半是刚入门，没什么可复习的）就多上一课
-        lessons.getOrNull(1)?.let { l ->
+        if (course == null) lessons.getOrNull(1)?.let { l ->
             if (out.sumOf { it.minutes } + 6 <= minutes) out.add(out.indexOfFirst { it.kind == PlanItem.Kind.LESSON } + 1, PlanItem(PlanItem.Kind.LESSON, l.id, l.title, l.goal, 6))
         }
         return out

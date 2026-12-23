@@ -29,23 +29,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- 从文件管理器、网盘等直接用本应用打开曲谱。mscz 没有标准类型，多数应用会标成通用二进制。 -->
-            <intent-filter android:label="导入曲谱">
+            <intent-filter android:label="导入曲谱或课包">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-musescore" />
+                <data android:mimeType="application/vnd.pianomaster.course+zip" />
                 <data android:mimeType="application/vnd.recordare.musicxml" />
                 <data android:mimeType="application/vnd.recordare.musicxml+xml" />
                 <data android:mimeType="audio/midi" />
                 <data android:mimeType="audio/x-midi" />
             </intent-filter>
-            <intent-filter android:label="导入曲谱">
+            <intent-filter android:label="导入曲谱或课包">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/x-musescore" />
+                <data android:mimeType="application/vnd.pianomaster.course+zip" />
                 <data android:mimeType="application/vnd.recordare.musicxml" />
                 <data android:mimeType="audio/midi" />
             </intent-filter>

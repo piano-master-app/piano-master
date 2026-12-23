@@ -1,5 +1,6 @@
 package app.pianomaster.ui
 
+import app.pianomaster.score.content.Lessons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,14 +77,16 @@ fun loadPiece(app: Container, id: String): PieceLoad = produceState<PieceLoad>(P
         try {
             val item = app.library.items.value.firstOrNull { it.id == id }
             val builtin = Songs.find(id)
+            val course = if (item == null && builtin == null) app.courses.score(id) else null
             val score = when {
                 item != null -> app.library.load(item)
                 builtin != null -> builtin.build()
+                course != null -> course
                 else -> return@withContext PieceLoad.Failed("找不到这首曲子")
             }
             score.engravingXml                                  // 提前在后台生成
             val t = Timeline.of(score)
-            PieceLoad.Done(Piece(id, item?.title ?: builtin!!.title, item?.composer ?: builtin!!.composer, item?.difficulty ?: Difficulty.of(score, t).coerceAtMost(builtin!!.difficulty * 2), score, t))
+            PieceLoad.Done(Piece(id, item?.title ?: builtin?.title ?: score.title, item?.composer ?: builtin?.composer ?: score.composer, item?.difficulty ?: Difficulty.of(score, t).coerceAtMost(builtin?.let { it.difficulty * 2 } ?: 10), score, t))
         } catch (e: Exception) {
             android.util.Log.e("Piece", "打开失败", e)
             PieceLoad.Failed(e.message ?: "打开失败")
@@ -100,7 +103,7 @@ fun WithPiece(app: Container, id: String, back: () -> Unit, content: @Composable
 
 /** 按学过的课，估计现在弹到几级难度不吃力。 */
 private fun comfortable(app: Container): Int {
-    val n = app.progress.value.lessons.size + when (app.settings.value.level) { Level.ZERO -> 0; Level.SOME -> 7; Level.READER -> 16 }
+    val n = Lessons.all.count { it.id in app.progress.value.lessons } + when (app.settings.value.level) { Level.ZERO -> 0; Level.SOME -> 7; Level.READER -> 16 }
     return when { n < 8 -> 2; n < 16 -> 3; n < 23 -> 4; else -> 6 }
 }
 

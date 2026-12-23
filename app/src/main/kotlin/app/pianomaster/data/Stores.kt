@@ -1,5 +1,8 @@
 package app.pianomaster.data
 
+import app.pianomaster.score.content.CoursePack
+import app.pianomaster.score.content.BuiltinCourse
+import app.pianomaster.score.ScoreFormatException
 import android.util.AtomicFile
 import android.util.Log
 import app.pianomaster.score.DailyPlan
@@ -120,7 +123,10 @@ data class LibraryItem(
     /** 文件内容的 SHA-256 和最后修改时间，同步用；旧版本留下的条目启动后补算。 */
     val sha: String = "",
     val updatedAt: Long = 0,
-)
+) {
+    /** 课包也存在曲库里，[measures] 是课的节数。 */
+    val isCourse get() = file.endsWith("." + CoursePack.EXTENSION)
+}
 
 @Serializable
 data class PieceProgress(
@@ -222,7 +228,7 @@ fun JsonStore<Progress>.finishStage(piece: String, stage: String, percent: Int, 
 }
 
 /** 今天的计划；日期、起点或时长变了才重新生成。 */
-fun JsonStore<Progress>.ensurePlan(s: Settings, titleOf: (String) -> String?) = update { p ->
+fun JsonStore<Progress>.ensurePlan(s: Settings, courses: Courses, titleOf: (String) -> String?) = update { p ->
     val today = LocalDate.now().toEpochDay()
     val basis = "${s.level}/${s.dailyGoalMinutes}"
     if (p.plan?.day == today && p.plan.basis == basis) return@update p
@@ -235,7 +241,7 @@ fun JsonStore<Progress>.ensurePlan(s: Settings, titleOf: (String) -> String?) = 
     val learned = p.learned.map { (id, l) -> Learned(id, l.day, l.round) }
     // 当天改了时长或起点：做完的留在前面，剩下的时间重新安排
     val kept = p.plan?.takeIf { it.day == today }?.let { old -> old.items.filter { it.key in old.done } } ?: emptyList()
-    val fresh = DailyPlan.build(s.level, (s.dailyGoalMinutes - kept.sumOf { it.minutes }).coerceAtLeast(5), today, p.lessons.keys, learned, pieces)
+    val fresh = DailyPlan.build(s.level, (s.dailyGoalMinutes - kept.sumOf { it.minutes }).coerceAtLeast(5), today, p.lessons.keys, learned, pieces, courses.studying(p)) { courses.lesson(it)?.title }
         .filter { i -> kept.none { it.key == i.key } }
     p.copy(plan = TodayPlan(today, basis, kept + fresh, kept.map { it.key }.toSet(), stamp(p.plan?.madeAt ?: 0)))
 }
@@ -273,20 +279,44 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     /** 解析成功才入库；失败抛出 ScoreFormatException，文字可直接给用户看。 */
     fun import(bytes: ByteArray, fileName: String): LibraryItem {
+        if (CoursePack.matches(bytes)) return putCourse(CoursePack.read(bytes).also { it.verify() }, bytes)
         val ext = fileName.substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(10)
         val item = save(UUID.randomUUID().toString(), bytes, ext, fileName, System.currentTimeMillis())
         store.update { it + item }
         return item
     }
 
+    /** 存入课包。编号相同就是更新，学习进度保留。 */
+    fun putCourse(p: CoursePack, bytes: ByteArray = p.write()): LibraryItem {
+        if (p.id == BuiltinCourse.ID) throw ScoreFormatException("这就是应用自带的入门课程，不用再导入")
+        val old = items.value.firstOrNull { it.id == p.id }
+        if (old != null && !old.isCourse) throw ScoreFormatException("课包的编号和一份曲谱重复了")
+        val item = saveCourse(p, bytes, maxOf(stamp(old?.updatedAt ?: 0), (gone.value[p.id] ?: 0) + 1)).let { if (old == null) it else it.copy(addedAt = old.addedAt) }
+        store.update { l -> if (l.any { it.id == item.id }) l.map { if (it.id == item.id) item else it } else l + item }
+        if (item.id in gone.value) gone.update { it - item.id }
+        return item
+    }
+
+    private fun saveCourse(p: CoursePack, bytes: ByteArray, at: Long): LibraryItem {
+        val file = "${p.id}.${CoursePack.EXTENSION}"
+        write(file, bytes)
+        return LibraryItem(id = p.id, title = nfc(p.title), composer = nfc(p.info.author), file = file, difficulty = 1, seconds = 0, measures = p.lessons.size, addedAt = at, sha = hash(bytes), updatedAt = at)
+    }
+
+    /** 先写到旁边再改名，正在读旧文件的页面不受影响。改名前确保已写进存储，否则突然断电会留下空文件。 */
+    private fun write(file: String, bytes: ByteArray) {
+        val fresh = File(dir, "$file.new")
+        fresh.outputStream().use { it.write(bytes); it.fd.sync() }
+        if (!fresh.renameTo(File(dir, file))) throw java.io.IOException("无法写入曲谱文件")
+    }
+
     private fun save(id: String, bytes: ByteArray, ext: String, name: String, at: Long, part: Int? = null): LibraryItem {
+        if (ext == CoursePack.EXTENSION) return saveCourse(CoursePack.read(bytes).also { it.verify(); require(it.id == id) { "编号不一致" } }, bytes, at)
         val score = ScoreImporter.import(bytes, name, part)
         val timeline = Timeline.of(score)
-        if (timeline.steps.isEmpty()) throw app.pianomaster.score.ScoreFormatException("这份曲谱里没有可以弹奏的音符")
+        if (timeline.steps.isEmpty()) throw ScoreFormatException("这份曲谱里没有可以弹奏的音符")
         val file = "$id.$ext"
-        // 先写到旁边再改名，正在读旧文件的页面不受影响
-        val fresh = File(dir, "$file.new").apply { writeBytes(bytes) }
-        if (!fresh.renameTo(File(dir, file))) throw java.io.IOException("无法写入曲谱文件")
+        write(file, bytes)
         return describe(id, file, score, timeline, at).copy(sha = hash(bytes), updatedAt = at)
     }
 
@@ -326,7 +356,10 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         i.id to ItemRecord(i.title, i.composer, i.sha, i.file.substringAfterLast('.'), i.difficulty, i.seconds, i.measures, i.addedAt, i.partIndex, i.partNames, i.updatedAt)
     } + gone.value.mapValues { (_, at) -> ItemRecord(updatedAt = at, deleted = true) }
 
-    fun bySha(sha: String): ByteArray? = items.value.firstOrNull { it.sha == sha }?.let(::bytes)
+    /** 按校验值取文件；文件丢失或损坏时返回 null。 */
+    fun bySha(sha: String): ByteArray? = items.value.firstOrNull { it.sha == sha }?.let { i -> runCatching { bytes(i) }.getOrNull()?.takeIf { hash(it) == sha } }
+    fun titleOfSha(sha: String): String? = items.value.firstOrNull { it.sha == sha }?.title
+    private fun intact(i: LibraryItem) = File(dir, i.file).length() > 0
 
     /** 按合并结果更新本机；[fetch] 从另一台设备取文件内容。单份曲谱出错不影响其他的，返回出错的曲名。 */
     fun apply(merged: Map<String, ItemRecord>, fetch: (String) -> ByteArray): List<String> {
@@ -343,7 +376,8 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
             if (mine == null && id in gone.value) gone.update { it - id }
             fun LibraryItem.labelled() = copy(title = r.title, composer = r.composer, addedAt = r.addedAt, updatedAt = r.updatedAt)
             // 连接断开时抛出 IOException，整次同步中止、稍后重来；只有这一份取不到时跳过它
-            val fresh = if (mine != null && mine.sha == r.sha) null else try { fetch(r.sha) } catch (e: SyncException) { failed += r.title; continue }
+            // 本机的文件坏了，也重新取一份
+            val fresh = if (mine != null && mine.sha == r.sha && intact(mine)) null else try { fetch(r.sha) } catch (e: SyncException) { failed += r.title; continue }
             try {
                 if (fresh == null) {
                     val old = mine!!

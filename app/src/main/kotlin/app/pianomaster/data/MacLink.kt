@@ -220,7 +220,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
                         nudge.receive()
                     }
                 } catch (e: SyncException) {
-                    Log.w(TAG, "连接失败：${e.code}")
+                    Log.w(TAG, "连接失败：${e.code}，${e.message}")
                     _problem.value = e.message
                     pause = 15_000
                 } catch (e: java.io.IOException) {
@@ -248,9 +248,15 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
         _state.value = LinkState.SYNCING
         val me = data.value.device
         val (merged, want) = s.sync(mine)
-        for (sha in want) library.bySha(sha)?.let { s.put(sha, it) }
-        val failed = library.apply(merged.items, s::get)
-        if (failed.isNotEmpty()) _problem.value = "有 ${failed.size} 份曲谱没能同步：${failed.take(3).joinToString("、")}"
+        // 一份出问题不影响其他的
+        val failed = ArrayList<String>()
+        for (sha in want) {
+            val title = library.titleOfSha(sha) ?: continue
+            val data = library.bySha(sha)
+            if (data == null) failed += title else try { s.put(sha, data) } catch (e: SyncException) { Log.w(TAG, "“$title”没传过去：${e.message}"); failed += title }
+        }
+        failed += library.apply(merged.items, s::get)
+        if (failed.isNotEmpty()) _problem.value = "有 ${failed.distinct().size} 份曲谱没能同步：${failed.distinct().take(3).joinToString("、")}"
         // 同步期间本机可能又有新的练习记录，合并而不是覆盖
         progress.update { it.toSync(me).merge(merged.progress).toLocal(me) }
         if (merged.settings != data.value.shared) {

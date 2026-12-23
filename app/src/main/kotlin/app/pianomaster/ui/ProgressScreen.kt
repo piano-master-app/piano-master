@@ -94,7 +94,7 @@ fun ProgressScreen(app: Container, back: () -> Unit) {
                 FlowRow(maxItemsInEachRow = if (maxWidth >= 760.dp) 4 else 2, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val w = Modifier.weight(1f)
                     Tile("${p.streak()} 天", "连续练习", w); Tile(if (total >= 60) "%d 小时 %d 分".format(total / 60, total % 60) else "$total 分钟", "累计练习", w)
-                    Tile("${p.learned.size} / ${Lessons.all.size}", "学会的课", w); Tile("${p.pieces.count { it.value.learnedAll }} 首", "完整学会的曲子", w)
+                    Tile("${Lessons.all.count { it.id in p.learned }} / ${Lessons.all.size}", "入门课程", w); Tile("${p.pieces.count { it.value.learnedAll }} 首", "完整学会的曲子", w)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -1,5 +1,14 @@
 package app.pianomaster.ui
 
+import app.pianomaster.score.content.rangeOf
+import app.pianomaster.score.PracticeMode
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material3.CircularProgressIndicator
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,7 +83,6 @@ import app.pianomaster.score.PracticeConfig
 import app.pianomaster.score.Timeline
 import app.pianomaster.score.content.FindKeysStep
 import app.pianomaster.score.content.InfoStep
-import app.pianomaster.score.content.Lessons
 import app.pianomaster.score.content.PlayStep
 import app.pianomaster.score.content.ReadNotesStep
 import kotlinx.coroutines.delay
@@ -119,10 +127,14 @@ fun CountPractice(app: Container, key: Any?) = LifecycleResumeEffect(key) {
 }
 
 @Composable
-fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, open: (String) -> Unit) {
-    val lesson = Lessons.find(id) ?: return Center { Text("找不到这一课") }
-    // 复习只做动手的部分，不再重看讲解
-    val steps = remember(id, review) { if (review) lesson.steps.filter { it !is InfoStep && it !is TryKeysStep }.ifEmpty { lesson.steps } else lesson.steps }
+fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, piece: (String) -> Unit, open: (String) -> Unit) {
+    val packs by app.courses.packs.collectAsStateWithLifecycle()
+    // 学到一半时课包被另一台设备更新，也继续用打开时的内容
+    val lesson = remember(id, packs != null) { app.courses.lesson(id) }
+    if (lesson == null) return Center { if (packs == null) CircularProgressIndicator() else { Text("找不到这一课，课包可能已经删除"); Spacer(Modifier.height(12.dp)); Button(back) { Text("返回") } } }
+    val steps = remember(id, review) { if (review) lesson.reviewSteps else lesson.steps }
+    // 课包里的曲谱用到时才解析，先在后台准备好
+    LaunchedEffect(id) { withContext(Dispatchers.Default) { steps.forEach { runCatching { (it as? PlayStep)?.score() ?: (it as? InfoStep)?.score?.invoke() } } } }
     var index by rememberSaveable(id) { mutableIntStateOf(if (review) 0 else (app.progress.value.lessonStep[id] ?: 0).coerceIn(0, steps.size - 1)) }
     CountPractice(app, id)
     val finished = index >= steps.size
@@ -142,7 +154,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
             MidiChip(app)
         }
         if (finished) {
-            val next = Lessons.next(id)
+            val next = app.courses.next(id)
             Center {
                 Icon(Icons.Rounded.CheckCircle, null, Modifier.size(88.dp), tint = Palette.Ok)
                 Spacer(Modifier.height(12.dp))
@@ -155,6 +167,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
                 }
                 Spacer(Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    lesson.piece?.let { p -> OutlinedButton({ piece(p) }) { Text("分段细练") } }
                     if (next != null && !review) OutlinedButton({ open(next.id) }) { Text("接着学：${next.title}") }
                     Button(back) { Text("完成") }
                 }
@@ -162,7 +175,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
         } else key(id, index) {
             val done = { index++; Unit }
             when (val s = steps[index]) {
-                is InfoStep -> Info(app, s, done)
+                is InfoStep -> if (s.score != null) ScoreInfo(app, s, done) else Info(app, s, done)
                 is TryKeysStep -> TryKeys(app, s, done)
                 is FindKeysStep -> FindKeys(app, s, done)
                 is ReadNotesStep -> ReadNotes(app, s.title, s.pool, s.count, s.hints, done)
@@ -171,7 +184,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
                     val timeline = remember { Timeline.of(score) }
                     GuidedPlay(app, score, timeline, null, s.title, s.text, PracticeConfig(s.mode, s.hands, s.speed, anyPitch = s.anyPitch), s.view,
                         // 学识谱的阶段不一直亮键，否则会只看键盘不看谱
-                        hints = if (s.view == PlayView.STAFF) HintMode.STUCK else HintMode.ALWAYS, passPercent = s.passPercent, onDone = done)
+                        hints = if (s.view == PlayView.STAFF) HintMode.STUCK else HintMode.ALWAYS, passPercent = s.passPercent, range = score.rangeOf(s.measures), onDone = done)
                 }
             }
         }
@@ -216,13 +229,7 @@ private fun Info(app: Container, s: InfoStep, done: () -> Unit) {
                 Text(s.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
                 s.text.split("\n\n").forEach { Text(it, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal) }
-                s.checks.forEachIndexed { i, c ->
-                    val on = i in checked
-                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { if (on) checked.remove(i) else checked.add(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(on, { if (on) checked.remove(i) else checked.add(i) })
-                        Text(c, style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                Checks(s.checks, checked)
                 Spacer(Modifier.height(16.dp))
                 Button(done) { Text(if (s.checks.isNotEmpty() && checked.size < s.checks.size) "知道了" else "继续", style = MaterialTheme.typography.titleMedium) }
             }
@@ -240,6 +247,47 @@ private fun Info(app: Container, s: InfoStep, done: () -> Unit) {
             }
             // 讲坐姿手型时不需要键盘，把地方留给图
             if (s.keys.isNotEmpty() || s.picture == null) QuizKeyboard(app, keys, layout, s.keys.associate { it.midi to it.label })
+        }
+    }
+}
+
+@Composable
+private fun Checks(all: List<String>, checked: SnapshotStateList<Int>) = all.forEachIndexed { i, c ->
+    val on = i in checked
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { if (on) checked.remove(i) else checked.add(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(on, { if (on) checked.remove(i) else checked.add(i) })
+        Text(c, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** 对着曲谱讲：宽屏左边讲解、右边曲谱，窄屏上下排；可以先听一听。 */
+@Composable
+private fun ScoreInfo(app: Container, s: InfoStep, done: () -> Unit) {
+    val score = remember { s.score!!() }
+    val c = rememberController(app, score, remember { Timeline.of(score) }, null, PracticeConfig(PracticeMode.LISTEN), score.rangeOf(s.measures), HintMode.OFF)
+    val checked = remember { mutableStateListOf<Int>() }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m.padding(horizontal = 28.dp, vertical = 12.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(s.title, style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(12.dp))
+                s.text.split("\n\n").forEach { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal) }
+                Checks(s.checks, checked)
+            }
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
+                OutlinedButton({ c.toggle() }) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(if (c.playing) "停下" else "听一听") }
+                Button(done) { Text("继续") }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth; val h = maxHeight
+        if (w >= 840.dp) Row(Modifier.fillMaxSize()) {
+            words(Modifier.width(w * 0.36f).fillMaxHeight())
+            ScorePane(app, c, Modifier.weight(1f).fillMaxHeight()) { }
+        } else Column(Modifier.fillMaxSize()) {
+            words(Modifier.fillMaxWidth().heightIn(max = h * 0.45f))
+            ScorePane(app, c, Modifier.weight(1f).fillMaxWidth()) { }
         }
     }
 }

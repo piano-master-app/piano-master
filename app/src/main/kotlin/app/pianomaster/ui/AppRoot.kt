@@ -112,7 +112,11 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
                 }
             }
             failures = failed
-            if (done.size == 1 && failed.isEmpty()) nav.navigate("piece/${done[0].id}")
+            val course = done.lastOrNull { it.isCourse }
+            if (course != null) {
+                app.courses.selected.value = course.id
+                nav.toTab(Tab.LESSONS.route); snackbar.showSnackbar("已导入课包“${course.title}”，共 ${course.measures} 课")
+            } else if (done.size == 1 && failed.isEmpty()) nav.navigate("piece/${done[0].id}")
             else if (done.isNotEmpty()) { nav.toTab(Tab.LIBRARY.route); snackbar.showSnackbar("已导入 ${done.size} 首曲谱") }
         }
     }
@@ -198,7 +202,8 @@ private fun Routes(app: Container, nav: NavHostController, pick: () -> Unit) {
             }
         }
         composable(Tab.HOME.route) { HomeScreen(app, start, piece, { nav.navigate("records") }, { nav.toTab(Tab.LIBRARY.route) }, { nav.toTab(Tab.LESSONS.route) }, pick) }
-        composable(Tab.LESSONS.route) { LessonsScreen(app, lesson) { nav.navigate("reading") } }
+        composable(Tab.LESSONS.route) { LessonsScreen(app, lesson, pick, { nav.navigate("course?id=$it") }) { nav.navigate("reading") } }
+        composable("course?id={id}", listOf(navArgument("id") { defaultValue = "" })) { CourseEditor(app, it.arguments?.getString("id").orEmpty(), ::back) }
         composable(Tab.LIBRARY.route) { LibraryScreen(app, piece, pick) { nav.navigate("scan") } }
         composable(Tab.FREE.route) { FreePlayScreen(app) }
         composable(Tab.SETTINGS.route) { SettingsScreen(app) { nav.navigate("mac") } }
@@ -216,7 +221,7 @@ private fun Routes(app: Container, nav: NavHostController, pick: () -> Unit) {
         }
         composable("practice/{id}") { PracticeRoute(app, it.arguments?.getString("id").orEmpty(), ::back) }
         composable("lesson/{id}?review={review}", listOf(navArgument("review") { defaultValue = false; type = NavType.BoolType })) { e ->
-            LessonPlayer(app, e.arguments?.getString("id").orEmpty(), e.arguments?.getBoolean("review") == true, ::back) { next ->
+            LessonPlayer(app, e.arguments?.getString("id").orEmpty(), e.arguments?.getBoolean("review") == true, ::back, { p -> nav.popBackStack(); piece(p) }) { next ->
                 nav.popBackStack(); lesson(next)
             }
         }

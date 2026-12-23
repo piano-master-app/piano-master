@@ -32,7 +32,7 @@ fun Container.exportScore(id: String, withFingers: Boolean): ExportedScore {
     return ExportedScore(fileName(item.title), ScorePackage.write(score, info, suggested(score, withFingers), if (old != null) ScorePackage.extras(original) else emptyMap()))
 }
 
-private const val GENERATOR = "Piano Master Android"
+internal const val GENERATOR = "Piano Master Android"
 
 private fun suggested(score: Score, on: Boolean): Map<String, Int> {
     if (!on) return emptyMap()
@@ -49,4 +49,5 @@ private fun kindOf(file: String) = when (file.substringAfterLast('.').lowercase(
     else -> "musicxml"
 }
 
-private fun fileName(title: String) = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).ifEmpty { "曲谱" } + "." + ScorePackage.EXTENSION
+private fun fileName(title: String) = safeName(title, "曲谱") + "." + ScorePackage.EXTENSION
+internal fun safeName(title: String, empty: String) = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).ifEmpty { empty }

@@ -18,6 +18,7 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连
 ### 全部功能
 
 - **入门课程**：8 个单元 23 课，学会后按 1、3、7、16、35 天的间隔安排复习
+- **课包**：把若干课（讲解 + 曲谱）装进一个 `.pmcourse` 文件，可以导入、导出、分享，也能从曲库挑曲子自己做；和已配对的 Mac 自动同步，正在学的课包会排进每日计划。格式见 [docs/course-format.md](docs/course-format.md)
 - **曲谱导入**：MuseScore 1–4（mscz、mscx）、MusicXML（mxl、musicxml）、MIDI（mid），可一次选多个
 - **曲谱导出**：存成标准的 mxl，MuseScore 可以直接打开，也是与桌面端互通的格式，见 [docs/score-format.md](docs/score-format.md)
 - **拍照识谱**：拍下或选择曲谱照片，框好范围，交给已配对的 Mac 识别，结果自动回到曲库；Mac 不在线时先保存，上线后自动开始
@@ -39,7 +40,7 @@ Android 钢琴学习应用，平板横屏优先，也能在手机上用。不连
 | `sync/` | 纯 Kotlin：与 Mac 的配对、加密传输、数据合并。Mac 端有一份 Swift 实现，两边用 `docs/sync-vectors` 的数据互相核对 |
 | `app/` | 界面、MIDI、发声、存储、每日提醒，与 Mac 的连接（`data/MacLink.kt`） |
 | `app/src/main/assets/engraver/` | 曲谱显示网页，排版引擎为 Verovio |
-| `docs/score-format.md`、`docs/sync-protocol.md` | 与桌面端互通的曲谱格式、同步协议。改动时两个仓库要一起改 |
+| `docs/score-format.md`、`docs/course-format.md`、`docs/sync-protocol.md` | 与桌面端互通的曲谱格式、课包格式、同步协议。改动时两个仓库要一起改 |
 | `tools/omr/` | 拍照识谱的试验脚本和结论，供桌面端参考 |
 | `app/src/debug/` | 仅调试版：虚拟 MIDI 键盘；直接指定 Mac 地址（模拟器收不到局域网广播） |
 
