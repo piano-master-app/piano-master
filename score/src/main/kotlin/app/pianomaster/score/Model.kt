@@ -61,6 +61,8 @@ class ScoreNote(
     var tieStop: Boolean = false,
     val finger: String? = null,
     val silent: Boolean = false,
+    /** 颤音、波音标了几根手指时，按弹的先后排列。 */
+    val fingers: List<Int> = emptyList(),
 )
 
 /** 一个和弦或休止符。[tick] 相对所在小节开头；[notes] 为空表示休止符。 */
@@ -85,6 +87,8 @@ class ScoreEvent(
     val wholeMeasure: Boolean = false,
     val lyrics: List<String> = emptyList(),
     val tremolo: Tremolo? = null,
+    /** 颤音上方的升降号：1 升、-1 降、0 还原；没写为 null。 */
+    val ornamentAlter: Int? = null,
 ) {
     val isRest get() = notes.isEmpty()
     val displayStaff get() = staff + staffMove
@@ -194,6 +198,12 @@ class Score(
 
     val noteCount get() = measures.sumOf { m -> m.events.sumOf { it.notes.size } }
 
+    /** 踏板的起止，按先后排好。换踩时前后两段常有重叠，前一段在后一段踩下时就结束，否则会把新踩的踏板松开；同一处标了两遍的只留长的。 */
+    val pedals: List<Span> by lazy {
+        spans.filter { it.kind == SpanKind.PEDAL }.sortedWith(compareBy({ it.start }, { -it.end })).distinctBy { it.start }
+            .let { l -> l.mapIndexed { i, s -> Span(s.kind, s.staff, s.start, minOf(s.end, l.getOrNull(i + 1)?.start ?: s.end)) } }
+    }
+
     /** 八度记号带来的实际音高偏移（半音）。 */
     fun ottavaShift(staff: Int, absTick: Int): Int =
         12 * spans.filter { it.kind == SpanKind.OTTAVA && it.staff == staff && absTick >= it.start && absTick < it.end }
@@ -214,6 +224,13 @@ fun spell(midi: Int, tpc: Int): Spelling {
 }
 
 fun tpcOf(step: Char, alter: Int): Int = FIFTHS.indexOf(step) - 1 + (alter + 2) * 7
+
+/** 调号给某个音名带来的升降。 */
+fun keyAlter(fifths: Int, step: Char): Int = when {
+    fifths > 0 && FIFTHS.indexOf(step) < fifths -> 1
+    fifths < 0 && FIFTHS.reversed().indexOf(step) < -fifths -> -1
+    else -> 0
+}
 
 /** 按调号给一个 MIDI 音高选最自然的写法。 */
 fun guessTpc(midi: Int, fifths: Int): Int {

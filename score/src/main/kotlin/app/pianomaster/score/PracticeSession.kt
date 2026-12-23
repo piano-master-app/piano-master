@@ -124,7 +124,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
         }
         auto = timeline.notes.filter {
             it.measure in range && (config.mode == PracticeMode.LISTEN || (config.accompany && it.hand !in config.hands))
-        }.sortedBy { it.startMs }
+        }.flatMap { it.strokes.ifEmpty { listOf(it) } }.sortedBy { it.startMs }
         pedals = if (auto.isEmpty()) emptyList() else timeline.pedals.filter { it.timeMs >= startMs - 1 && it.timeMs <= endMs }
         beats = timeline.beats.filter { it.timeMs >= startMs - 0.01 && it.timeMs < endMs - 0.01 }
         reset()
@@ -214,6 +214,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
             // 重按本组已经按对的音、弹倚音，都不算错
             if (step.notes.any { it.midi == midi }) return
             if (timeline.notes.any { it.grace && it.midi == midi && abs(it.startMs - step.timeMs) < 500 }) return
+            if (ornament(midi, step.timeMs, 500.0)) return
             stepClean = false
             missesOnStep++
             wrongBy.merge(written(step.measure), 1, Int::plus)
@@ -231,6 +232,10 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
         }
     }
 
+    /** 正在弹颤音、波音时，来回弹到的音不算错。 */
+    private fun ornament(midi: Int, ms: Double, slack: Double) =
+        timeline.notes.any { n -> n.startMs - slack < ms && ms < n.endMs + slack && n.strokes.any { it.midi == midi } }
+
     private val windowMs get() = WINDOW * config.speed
 
     private fun pressTempo(midi: Int, out: MutableList<SessionEvent>) {
@@ -240,6 +245,7 @@ class PracticeSession(val timeline: Timeline, config: PracticeConfig) {
         if (near == null) {
             if (position < startMs - windowMs) return           // 预备拍里试音
             if (timeline.notes.any { it.grace && it.midi == midi && abs(it.startMs - now) < windowMs * 2 }) return
+            if (ornament(midi, now, windowMs)) return
             if (targets.any { it in done && it.midi == midi && abs(it.startMs - now) <= windowMs }) return
             val at = timeline.measures.lastOrNull { it.startMs <= now } ?: timeline.measures.first()
             wrongBy.merge(at.written.index, 1, Int::plus)

@@ -24,7 +24,7 @@ class CourseFileTest {
             val numbers = Regex("<measure [^>]*number=\"X?(\\d+)\"").findAll(s.engravingXml).map { it.groupValues[1].toInt() }.toList()
             if (numbers != s.measures.map { it.number }) problems.add("${l.title} 小节号不同 $numbers ${s.measures.map { it.number }}")
             // 两端各写一份演奏内容，直接比较文件就知道是否一致
-            for (n in t.notes) played.append("${l.id.substringAfter(':')} ${n.tick} ${n.midi} ${n.hand} ${Math.round(n.startMs)} ${Math.round(n.endMs)} ${n.velocity} ${n.shownFinger ?: "-"} ${n.measure}\n")
+            for (n in t.notes) played.append("${l.id.substringAfter(':')} ${n.tick} ${n.midi} ${n.hand} ${Math.round(n.startMs)} ${Math.round(n.endMs)} ${n.velocity} ${n.shownFinger ?: "-"} ${n.measure}${n.strokes.joinToString("") { " ${it.midi}@${Math.round(it.startMs)}-${Math.round(it.endMs)}/${it.finger ?: "-"}" }}\n")
             val fingers = s.measures.sumOf { m -> m.events.sumOf { e -> e.notes.count { it.finger != null } } }
             println("%-26s 小节 %3d→%3d 音 %4d 指法 %3d 步 %4d %4.0f 秒 难度 %2d".format(l.title, s.measures.size, t.measures.size, s.noteCount, fingers, t.steps.size, t.durationMs / 1000, Difficulty.of(s, t)))
         }

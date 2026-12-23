@@ -179,8 +179,8 @@ class MusicXmlWriter(private val score: Score, private val fingers: Map<String, 
         }
         for (h in m.harmonies) if (h.staff == staff && h.rootTpc != null) out.add(h.tick.coerceIn(0, m.length) to harmony(h))
         for (t in m.texts) if (t.staff == staff) dir(t.tick, "above", "<words>${Xml.escape(t.text)}</words>")
-        for (d in m.dynamics) if (d.staff == staff) dir(d.tick, "below", "<dynamics><${d.name}/></dynamics>")
-        for (s in score.spans) if (s.staff == staff) {
+        for (d in m.dynamics) if (d.staff == staff) dir(d.tick, "below", "<dynamics><${d.name}/></dynamics>", if (d.velocity == velocityOf(d.name)) "" else "<sound dynamics=\"${fmt(d.velocity / 0.9)}\"/>")
+        for (s in score.spans.filter { it.kind != SpanKind.PEDAL } + score.pedals) if (s.staff == staff) {
             val starts = s.start >= m.start && s.start < m.end
             val ends = s.end > m.start && s.end <= m.end
             when (s.kind) {

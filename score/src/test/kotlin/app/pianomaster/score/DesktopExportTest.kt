@@ -99,7 +99,7 @@ class DesktopExportTest {
     private fun timeline(t: Timeline) = obj(
         "notes" to t.notes.map { n ->
             check(n.index == t.notes.indexOf(n))
-            arr(n.midi, n.hand.ordinal, n.tick, n.endTick, n.startMs, n.endMs, n.velocity, flag(n.grace), n.finger, n.measure, n.ids)
+            arr(n.midi, n.hand.ordinal, n.tick, n.endTick, n.startMs, n.endMs, n.velocity, flag(n.grace), n.finger, n.measure, n.ids, n.strokes.map { arr(it.midi, it.startMs, it.endMs, it.velocity, it.finger) })
         },
         "steps" to t.steps.map { s -> arr(s.tick, s.timeMs, s.measure, s.notes.map { it.index }) },
         "measures" to t.measures.map { arr(it.written.index, it.startTick, it.startMs, it.endMs) },
@@ -146,7 +146,7 @@ class DesktopExportTest {
                 "events" to m.events.map { e ->
                     arr(e.id, e.staff, e.voice, e.measure, e.tick, e.dur, e.type.xml, e.dots, e.grace, e.tuplets.map { arr(it.actual, it.normal) }, e.beamMode, e.beamGroup, e.stemUp, e.artics.sorted(),
                         e.staffMove, flag(e.arpeggio), flag(e.wholeMeasure), e.lyrics, e.tremolo?.let { arr(it.kind, it.marks) },
-                        e.notes.map { n -> arr(n.id, n.midi, n.tpc, n.accidental, flag(n.tieStart), flag(n.tieStop), n.finger, flag(n.silent)) })
+                        e.notes.map { n -> arr(n.id, n.midi, n.tpc, n.accidental, flag(n.tieStart), flag(n.tieStop), n.finger, flag(n.silent), n.fingers) }, e.ornamentAlter)
                 },
             )
         },
@@ -204,6 +204,7 @@ class DesktopExportTest {
             Input("mscx4-part1", "新格式.mscx", DesktopSamples.modern.toByteArray(), 0),
             Input("mscx2", "旧_格式.mscx", DesktopSamples.legacy.toByteArray()),
             Input("musicxml", "记谱.musicxml", DesktopSamples.musicXml.toByteArray()),
+            Input("musicxml-expression", "表情.musicxml", DesktopSamples.expression.toByteArray()),
             Input("musicxml-part1", "记谱.musicxml", DesktopSamples.musicXml.toByteArray(), 0),
             Input("musicxml-utf16", "记谱.xml", plain.engravingXml.replace("UTF-8", "UTF-16").toByteArray(Charsets.UTF_16)),
             Input("mxl", "压缩.mxl", zip("other.xml" to simple, "META-INF/container.xml" to container, "music/main.xml" to plain.engravingXml)),
@@ -652,6 +653,27 @@ private object DesktopSamples {
         """<?xml version="1.0" encoding="UTF-8"?>
 <museScore version="2.06"><Score><Division>480</Division><Part><Staff id="1"/><Staff id="2"/><trackName></trackName><Instrument><trackName>大键琴 Harpsichord</trackName><clef staff="2">F</clef></Instrument></Part>
 <Staff id="1">${right.joinToString("")}</Staff><Staff id="2">${left.joinToString("")}</Staff></Score></museScore>"""
+    }
+
+    /** 各种装饰音（带多根手指、自带升降号、后面跟倚音、跨小节）、渐强渐弱（有终点、没终点、只写字）、踏板、偏移、画在另一行谱上的音。 */
+    val expression: String get() {
+        fun n(p: String, dur: Int, type: String, more: String = "", staff: Int = 1, voice: Int = 1, pre: String = "", mid: String = "") =
+            "<note>$pre<pitch><step>${p[0]}</step>${when { '#' in p -> "<alter>1</alter>"; 'b' in p -> "<alter>-1</alter>"; else -> "" }}<octave>${p.last()}</octave></pitch>${if (dur > 0) "<duration>$dur</duration>" else ""}$mid<voice>$voice</voice><type>$type</type><staff>$staff</staff>$more</note>"
+        fun dir(body: String, staff: Int = 1, more: String = "") = "<direction><direction-type>$body</direction-type>$more<staff>$staff</staff></direction>"
+        fun o(mark: String, fingers: String = "") = "<notations><ornaments>$mark</ornaments>${if (fingers.isEmpty()) "" else "<technical>${fingers.map { "<fingering>$it</fingering>" }.joinToString("")}</technical>"}</notations>"
+        val back = "<backup><duration>16</duration></backup>"; val g = "<grace/>"
+        val low = n("C3", 8, "half", staff = 2, voice = 5) + n("G4", 8, "half", voice = 5)
+        val bars = listOf(
+            dir("<dynamics><p/></dynamics>") + dir("<wedge type=\"crescendo\" number=\"1\"/>") + n("F5", 4, "quarter") + n("E5", 4, "quarter", o("<trill-mark/>", "23")) + n("C5", 4, "quarter", o("<inverted-mordent/>", "342")) + n("B4", 4, "quarter", o("<mordent/>")) + dir("<wedge type=\"stop\" number=\"1\"/>") + back + dir("<pedal type=\"start\"/>", 2) + low,
+            dir("<dynamics><f/></dynamics>") + n("G5", 8, "half", o("<turn/>")) + n("B5", 8, "half", o("<trill-mark/><accidental-mark>sharp</accidental-mark>")) + back + dir("<pedal type=\"change\"/>", 2) + low,
+            n("A5", 0, "16th", pre = g) + n("B5", 0, "16th", pre = g) + n("C6", 8, "half") + n("D5", 8, "half", o("<trill-mark/>"), mid = "<tie type=\"start\"/>") + back + n("C3", 16, "whole", o("<trill-mark/>", "5"), staff = 2, voice = 5),
+            n("D5", 8, "half", mid = "<tie type=\"stop\"/>") + dir("<wedge type=\"diminuendo\"/>", more = "<offset>-2</offset>") + n("E5", 8, "half", "<notations><ornaments><trill-mark/></ornaments><articulations><staccato/></articulations></notations>") + dir("<wedge type=\"stop\"/>") + back + low + dir("<pedal type=\"stop\"/>", 2),
+            dir("<words>Poco a poco cresc.</words>") + (1..4).joinToString("") { n("C5", 4, "quarter") } + back + low,
+            (1..4).joinToString("") { n("D5", 4, "quarter") } + dir("<dynamics><mf/></dynamics>", 2) + back + low,
+            dir("<words>dim.</words>", 2) + n("E5", 4, "quarter") + "<note><chord/><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff>${o("<trill-mark/>")}</note>" + n("C5", 12, "half") + back + n("C3", 16, "whole", staff = 2, voice = 5),
+        )
+        return "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">" + bars.mapIndexed { i, b ->
+            "<measure number=\"${i + 1}\">${if (i == 0) "<attributes><divisions>4</divisions><key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes><sound tempo=\"72\"/>" else ""}$b</measure>" }.joinToString("") + "</part></score-partwise>"
     }
 
     /** 两件乐器；和弦、倒退与前进、房子、重复或不规范的 id、注释、CDATA、文档类型声明、只有节拍器记号没有速度值。 */

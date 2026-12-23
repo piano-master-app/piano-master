@@ -1,5 +1,6 @@
 package app.pianomaster.score.hand
 
+import app.pianomaster.score.PerfNote
 import app.pianomaster.score.Fingering
 import app.pianomaster.score.Hand
 import app.pianomaster.score.Timeline
@@ -76,14 +77,23 @@ class HandShape(json: String) {
     /** 键中心的横坐标。 */
     fun x(pitch: Int) = keys[pitch.coerceIn(21, 108) - 21].x
 
-    /** 由时间轴和推荐指法得到要弹的音。倚音太快，手势里略去。 */
+    /** 由时间轴和推荐指法得到要弹的音。没标手指的倚音略去，颤音、波音按实际弹的每一下来。 */
     fun notes(t: Timeline): List<HandNote> {
         val f = Fingering.recommend(t)
-        return articulate(t.notes.filter { !it.grace && it.midi in 21..108 }.map { n ->
-            val own = n.finger?.firstOrNull()?.digitToIntOrNull()?.takeIf { it in 1..5 }
-            HandNote(n.midi, n.startMs / 1000, n.endMs / 1000, n.velocity / 127.0, n.hand == Hand.RIGHT, own ?: f[n.index] ?: 3)
+        return articulate(t.notes.filter { (!it.grace || finger(it) != null) && it.midi in 21..108 }.flatMap { n ->
+            val main = finger(n) ?: f[n.index] ?: 3
+            val right = n.hand == Hand.RIGHT
+            fun note(p: PerfNote, finger: Int) = HandNote(p.midi, p.startMs / 1000, p.endMs / 1000, p.velocity / 127.0, right, finger)
+            // 颤音、波音：没标手指时，邻音用旁边的手指；到了手的边上就一起往里挪一根
+            val sides = n.strokes.filter { it.midi != n.midi }.map { (it.midi > n.midi) == right }
+            val base = main.coerceIn(if (false in sides) 2 else 1, if (true in sides) 4 else 5)
+            n.strokes.filter { it.midi in 21..108 }.map { s ->
+                note(s, finger(s) ?: if (s.midi == n.midi) base else if ((s.midi > n.midi) == right) base + 1 else base - 1)
+            }.ifEmpty { listOf(note(n, main)) }
         })
     }
+
+    private fun finger(n: PerfNote) = n.finger?.firstOrNull()?.digitToIntOrNull()?.takeIf { it in 1..5 }
 
     /** 曲谱上的时值是连着的；手指要换键就得提前松开，离得越远松得越早。 */
     fun articulate(notes: List<HandNote>): List<HandNote> {

@@ -25,7 +25,8 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
             }
         }
 
-        val measures = readPart(part)
+        val spans = ArrayList<Span>()
+        val measures = readPart(part, spans)
         numberMeasures(measures)
         val staffCount = part.all("measure").firstNotNullOfOrNull { m -> m.all("attributes").firstNotNullOfOrNull { it.int("staves") } }
             ?: (measures.maxOfOrNull { m -> m.events.maxOfOrNull { it.staff } ?: 0 } ?: 0) + 1
@@ -36,7 +37,7 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
         return Score(
             title = title, composer = composer, staffCount = staffCount,
             initialClefs = List(staffCount) { if (it == 1) Clef.F else Clef.G },
-            measures = measures, partNames = partNames, partIndex = chosen,
+            measures = measures, spans = spans, partNames = partNames, partIndex = chosen,
             sourceXml = Xml.serialize(root),
         )
     }
@@ -49,8 +50,13 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
         return parts.indices.firstOrNull(::keyboard) ?: 0
     }
 
-    private fun readPart(part: Element): List<Measure> {
+    /** 渐强渐弱、踏板这类有起有止的记号放进 [spans]。八度记号不用管，MusicXML 里写的就是实际音高。 */
+    private fun readPart(part: Element, spans: MutableList<Span>): List<Measure> {
         val out = ArrayList<Measure>()
+        val home = homeStaves(part)
+        val open = HashMap<String, Triple<SpanKind, Int, Int>>()
+        val growing = ArrayList<Triple<SpanKind, Int, Int>>()
+        fun close(key: String, at: Int) { open.remove(key)?.let { (kind, staff, from) -> if (at > from) spans.add(Span(kind, staff, from, at)) } }
         var divisions = 1
         var beats = 4
         var beatType = 4
@@ -119,11 +125,34 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
                 }
                 "direction" -> {
                     c.child("sound")?.let { sound(it, tick) }
+                    val staff = (c.int("staff") ?: 1) - 1
+                    val at = start + (tick + ((c.text("offset")?.toDoubleOrNull() ?: 0.0) * TPQ / divisions).toInt()).coerceAtLeast(0)
                     for (t in c.all("direction-type")) {
                         if (t.has("segno")) segno = true
                         if (t.has("coda") && c.child("sound")?.attr("tocoda") == null) coda = true
                         t.child("dynamics")?.children?.firstOrNull()?.let {
-                            dynamics.add(DynamicMark((c.int("staff") ?: 1) - 1, tick, it.tagName, velocityOf(it.tagName)))
+                            val percent = c.child("sound")?.attr("dynamics")?.toDoubleOrNull()?.takeIf { v -> v > 0 }
+                            dynamics.add(DynamicMark(staff, tick, it.tagName, percent?.let { v -> Math.round(v * 0.9).toInt().coerceIn(1, 127) } ?: velocityOf(it.tagName)))
+                        }
+                        t.child("wedge")?.let { w ->
+                            val key = "wedge ${w.attr("number") ?: "1"}"
+                            close(key, at)
+                            when (w.attr("type")) {
+                                "crescendo" -> open[key] = Triple(SpanKind.CRESCENDO, staff, at)
+                                "diminuendo" -> open[key] = Triple(SpanKind.DIMINUENDO, staff, at)
+                            }
+                        }
+                        t.child("pedal")?.let { p ->
+                            val key = "pedal $staff"
+                            when (p.attr("type")) {
+                                "start", "sostenuto", "resume" -> { close(key, at); open[key] = Triple(SpanKind.PEDAL, staff, at) }
+                                "change" -> { close(key, at); open[key] = Triple(SpanKind.PEDAL, staff, at) }
+                                "stop", "discontinue" -> close(key, at)
+                            }
+                        }
+                        for (w in t.all("words")) when {
+                            GROW.containsMatchIn(w.textContent) -> growing.add(Triple(SpanKind.CRESCENDO, staff, at))
+                            FADE.containsMatchIn(w.textContent) -> growing.add(Triple(SpanKind.DIMINUENDO, staff, at))
                         }
                         t.child("metronome")?.let { mt ->
                             val bpm = mt.text("per-minute")?.toDoubleOrNull()
@@ -158,10 +187,17 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
             m.segno = segno; m.coda = coda; m.toCoda = toCoda; m.fine = fine
             m.jump = jump
             m.tempos.addAll(tempos); m.dynamics.addAll(dynamics)
-            for (d in drafts) m.events.add(toEvent("e${event++}", d.el, mi, d.tick, d.dur, d.notes))
+            for (d in drafts) m.events.add(toEvent("e${event++}", d.el, mi, d.tick, d.dur, d.notes, home))
             if (closeEnding) endings = emptySet()
             out.add(m)
             start += m.length
+        }
+        for (key in open.keys.sorted()) close(key, start)
+        // 只写了 cresc.、dim. 几个字的，管到下一个力度记号为止，最多四小节
+        for ((kind, staff, from) in growing) {
+            val next = (out.flatMap { m -> m.dynamics.map { m.start + it.tick } } + spans.filter { it.kind != SpanKind.PEDAL }.map { it.start } + growing.map { it.third }).filter { it > from }.minOrNull() ?: start
+            val far = out.filter { it.start > from }.getOrNull(3)?.start ?: start
+            if (minOf(next, far) > from) spans.add(Span(kind, staff, from, minOf(next, far)))
         }
         // D.C. / D.S. 到哪里结束，取决于曲谱里有没有 Coda 或 Fine
         val until = when {
@@ -173,7 +209,18 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
         return out
     }
 
-    private fun toEvent(id: String, c: Element, measure: Int, tick: Int, dur: Int, notes: List<ScoreNote>): ScoreEvent {
+    /**
+     * 每个声部属于哪只手（哪行谱表）。有的音为了好看画在另一行谱上，仍由原来那只手弹。
+     * 声部号按“每行四个”编排时（MuseScore 和本应用都是）可以按号算；别的编法分不清，就按画的位置算。
+     */
+    private fun homeStaves(part: Element): Map<Int, Int> {
+        val seen = HashMap<Int, HashMap<Int, Int>>()
+        for (n in part.all("measure").flatMap { it.all("note") }) seen.getOrPut(n.int("voice") ?: 1) { HashMap() }.merge((n.int("staff") ?: 1) - 1, 1, Int::plus)
+        val fits = seen.keys.any { it > 4 } && seen.all { (v, c) -> v >= 1 && 2 * (c[(v - 1) / 4] ?: 0) >= c.values.sum() }
+        return if (fits) seen.keys.associateWith { (it - 1) / 4 } else emptyMap()
+    }
+
+    private fun toEvent(id: String, c: Element, measure: Int, tick: Int, dur: Int, notes: List<ScoreNote>, home: Map<Int, Int>): ScoreEvent {
         val artics = HashSet<Artic>()
         for (n in c.all("notations")) {
             for (g in n.all("articulations") + n.all("ornaments")) for (a in g.children) {
@@ -181,13 +228,16 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
             }
             if (n.has("fermata")) artics.add(Artic.FERMATA)
         }
+        val drawn = (c.int("staff") ?: 1) - 1
+        val staff = home[c.int("voice") ?: 1] ?: drawn
+        val sign = c.all("notations").flatMap { it.all("ornaments") }.firstNotNullOfOrNull { it.text("accidental-mark") }
         return ScoreEvent(
-            id = id, staff = (c.int("staff") ?: 1) - 1, voice = (c.int("voice") ?: 1) - 1,
+            id = id, staff = staff, staffMove = drawn - staff, voice = (c.int("voice") ?: 1) - 1,
             measure = measure, tick = tick, dur = dur,
             type = NoteType.of(c.text("type")) ?: NoteType.QUARTER, dots = c.all("dot").size,
             notes = notes,
             grace = c.child("grace")?.let { if (it.attr("slash") == "yes") Grace.ACCIACCATURA else Grace.APPOGGIATURA },
-            artics = artics,
+            artics = artics, ornamentAlter = when (sign) { "sharp" -> 1; "flat" -> -1; "natural" -> 0; else -> null },
         )
     }
 
@@ -198,15 +248,19 @@ class MusicXmlParser(private val fallbackTitle: String = "未命名曲谱") {
         val octave = p.int("octave") ?: 4
         val semis = intArrayOf(9, 11, 0, 2, 4, 5, 7)[(step - 'A').coerceIn(0, 6)]
         val ties = c.all("tie").map { it.attr("type") }
+        val marked = c.all("notations").flatMap { it.all("technical") }.flatMap { it.all("fingering") }.map { it.textContent.trim() }
         return ScoreNote(
             id = id, midi = (octave + 1) * 12 + semis + alter, tpc = tpcOf(step, alter),
             tieStart = "start" in ties, tieStop = "stop" in ties,
             finger = c.all("notations").firstNotNullOfOrNull { it.child("technical")?.text("fingering") }
                 ?.takeIf { it.length == 1 && it[0] in '1'..'5' },
+            fingers = if (c.all("notations").any { it.has("ornaments") }) marked.mapNotNull { it.toIntOrNull()?.takeIf { f -> f in 1..5 } } else emptyList(),
         )
     }
 
     companion object {
+        private val GROW = Regex("^\\s*(poco a poco )?cresc", RegexOption.IGNORE_CASE)
+        private val FADE = Regex("^\\s*(poco a poco )?(dim|decresc|smorz|calando|morendo)", RegexOption.IGNORE_CASE)
         private val ID = Regex("[A-Za-z][A-Za-z0-9_-]{0,40}")
 
         /** 给没有标指法的音符补上推荐指法，其余内容原样保留。 */

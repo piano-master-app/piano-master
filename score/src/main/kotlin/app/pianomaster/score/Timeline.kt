@@ -21,6 +21,8 @@ class PerfNote(
     /** 推荐的手指，由 [Fingering] 填入；曲谱已有标注时以标注为准。 */
     var suggested: Int? = null
     val shownFinger get() = finger ?: suggested?.toString()
+    /** 颤音、波音、回音：谱上是一个音，实际要连着弹的几下，按先后排列。判定仍只看这一个音。 */
+    var strokes: List<PerfNote> = emptyList()
 }
 
 /** 同一时刻要弹下的一组音。 */
@@ -100,18 +102,22 @@ class Timeline(
                 return s.startMs + (t - s.startTick) * s.msPerTick
             }
 
-            // 2. 力度：每行谱表沿用最近一次标记；只标在一行时两手共用
-            val dyn = score.measures.flatMap { m -> m.dynamics.map { Triple(m.start + it.tick, it.staff, it.velocity) } }.sortedBy { it.first }
-            fun velocity(staff: Int, abs: Int): Int {
-                val own = dyn.lastOrNull { it.first <= abs && it.second == staff }
-                val any = dyn.lastOrNull { it.first <= abs }
-                return own?.third ?: any?.third ?: 76
-            }
+            // 2. 力度：每行谱表沿用最近一次标记；只标在一行时两手共用。sfz 这类只管当下这一个音，fp 是响一下马上轻
+            val marks = score.measures.flatMap { m -> m.dynamics.map { m.start + it.tick to it } }.sortedBy { it.first }
+            val (sudden, steady) = marks.partition { (_, d) -> d.name in SUDDEN }
+            val dyn = (steady.map { (t, d) -> Triple(t, d.staff, d.velocity) } + sudden.mapNotNull { (t, d) -> SUDDEN.getValue(d.name)?.let { Triple(t + 1, d.staff, velocityOf(it)) } }).sortedBy { it.first }
+            val hairpins = score.spans.filter { it.kind == SpanKind.CRESCENDO || it.kind == SpanKind.DIMINUENDO }.sortedBy { it.start }
+            val together = Loudness(dyn.map { it.first to it.third }, hairpins)
+            val apart = List(score.staffCount) { st -> Loudness(dyn.filter { it.second == st }.map { it.first to it.third }, hairpins.filter { it.staff == st }.ifEmpty { hairpins }) }
+            fun velocity(staff: Int, abs: Int): Int = sudden.filter { it.first == abs }.let { hit -> hit.firstOrNull { it.second.staff == staff } ?: hit.firstOrNull()?.takeIf { dyn.none { it.second == staff } } }?.second?.velocity
+                ?: (if (dyn.any { it.first <= abs && it.second == staff }) apart.getOrNull(staff) ?: together else together).at(abs)
 
             // 3. 音符
             val notes = ArrayList<PerfNote>()
             val openTies = HashMap<Long, PerfNote>()
             val struck = HashMap<Long, PerfNote>()
+            class Ornament(val note: PerfNote, val kind: Artic, val above: Int, val below: Int, val fingers: List<Int>)
+            val ornaments = ArrayList<Ornament>()
             for (pm in played) {
                 val m = pm.written
                 for (e in m.events.filter { !it.isRest }.sortedBy { it.tick }) {
@@ -150,6 +156,10 @@ class Timeline(
                                 ids = arrayListOf(n.id),
                             ).also { notes.add(it); if (e.grace == null) struck[key] = it }
                         }
+                        // 装饰记号管和弦里最高的音
+                        if (e.grace == null && tied == null && n === e.notes.maxByOrNull { it.midi }) {
+                            ORNAMENTS.firstOrNull { it in e.artics }?.let { ornaments.add(Ornament(note, it, neighbour(m, e, n, 1) + shift, neighbour(m, e, n, -1) + shift, n.fingers)) }
+                        }
                         if (n.tieStart) {
                             note.endTick = maxOf(note.endTick, start + e.dur)
                             openTies[key] = note
@@ -168,6 +178,12 @@ class Timeline(
                 n.endMs = n.startMs + GRACE_MS
             }
 
+            for (o in ornaments) {
+                // 后面紧跟着倚音（颤音的收尾）时，要在倚音之前停下
+                val tail = gracesBefore[o.note.endTick to o.note.hand]?.minOf { it.startMs } ?: Double.MAX_VALUE
+                o.note.strokes = strokes(o.note, o.kind, o.above, o.below, o.fingers, minOf(o.note.endMs, tail))
+            }
+
             // 4. 步
             val steps = notes.filter { !it.grace }.groupBy { it.tick }.toSortedMap().entries.mapIndexed { i, (t, group) ->
                 Step(i, t, msAt(t), group[0].measure, group.sortedBy { it.midi })
@@ -175,13 +191,10 @@ class Timeline(
 
             // 5. 踏板与节拍
             val pedals = ArrayList<PedalMark>()
-            // 换踩踏板时前后两段常有重叠，前一段在后一段踩下时就结束，否则会把新踩的踏板松开
-            val feet = score.spans.filter { it.kind == SpanKind.PEDAL }.sortedBy { it.start }
-                .let { l -> l.mapIndexed { i, s -> s.start to minOf(s.end, l.getOrNull(i + 1)?.start?.takeIf { it > s.start } ?: s.end) } }
             val beats = ArrayList<Beat>()
             for (pm in played) {
                 val m = pm.written
-                for ((down, up) in feet) {
+                for ((down, up) in score.pedals.map { it.start to it.end }) {
                     if (up > m.start && up <= m.end) pedals.add(PedalMark(msAt(pm.startTick + up - m.start) - 1, false))
                     if (down >= m.start && down < m.end) pedals.add(PedalMark(msAt(pm.startTick + down - m.start), true))
                 }
@@ -195,6 +208,53 @@ class Timeline(
             }
             return Timeline(played, notes, steps, pedals.sortedBy { it.timeMs }, beats)
         }
+
+        /** 只管一个音的力度记号，以及之后停在什么力度；null 表示回到原来的。 */
+        private val SUDDEN = mapOf("sf" to null, "sfz" to null, "fz" to null, "sffz" to null, "rf" to null, "rfz" to null, "fp" to "p", "sfp" to "p", "sfzp" to "p", "sfpp" to "pp")
+        private val ORNAMENTS = listOf(Artic.TRILL, Artic.SHORT_TRILL, Artic.MORDENT, Artic.TURN)
+
+        /** 上方或下方相邻的音：先看记号自带的升降号，再看本小节里同一个音前面的升降，最后看调号。 */
+        private fun neighbour(m: Measure, e: ScoreEvent, n: ScoreNote, side: Int): Int {
+            val s = spell(n.midi, n.tpc)
+            val i = STEPS.indexOf(s.step) + side
+            val step = STEPS[Math.floorMod(i, 7)]
+            val octave = s.octave + Math.floorDiv(i, 7)
+            val written = m.events.filter { it.staff == e.staff && it.tick < e.tick }.sortedBy { it.tick }.flatMap { it.notes }
+                .map { spell(it.midi, it.tpc) }.lastOrNull { it.step == step && it.octave == octave }?.alter
+            val alter = e.ornamentAlter?.takeIf { side > 0 } ?: written ?: keyAlter(m.fifths, step)
+            return (octave + 1) * 12 + SEMITONES[STEPS.indexOf(step)] + alter
+        }
+
+        /** 从主音开始：颤音主、上交替，最后停在主音；波音主、上（或下）、主；回音上、主、下、主。 */
+        private fun strokes(n: PerfNote, kind: Artic, above: Int, below: Int, fingers: List<Int>, endMs: Double): List<PerfNote> {
+            val length = endMs - n.startMs
+            if (length < 120) return emptyList()
+            val pitches: List<Int>
+            val each: Double
+            if (kind == Artic.TRILL) {
+                val count = maxOf(3, (length / TRILL_MS).toInt()).let { if (it % 2 == 0) it - 1 else it }
+                pitches = List(count) { if (it % 2 == 0) n.midi else above }
+                each = length / count
+            } else {
+                pitches = when (kind) {
+                    Artic.TURN -> listOf(above, n.midi, below, n.midi)
+                    Artic.MORDENT -> listOf(n.midi, below, n.midi)
+                    else -> listOf(n.midi, above, n.midi)
+                }
+                each = minOf(GRACE_MS, length / (pitches.size + 1))
+            }
+            return pitches.mapIndexed { i, p ->
+                PerfNote(n.index, p.coerceIn(0, 127), n.hand, n.tick, n.endTick, if (p == n.midi) n.velocity else (n.velocity - 6).coerceAtLeast(1), n.grace,
+                    if (fingers.size < 2) null else (fingers.getOrNull(i) ?: fingers[i % 2]).toString(), n.measure, n.ids).also {
+                    it.startMs = n.startMs + i * each
+                    it.endMs = if (i == pitches.lastIndex) endMs else it.startMs + each
+                }
+            }
+        }
+
+        private const val TRILL_MS = 100.0
+        private const val STEPS = "CDEFGAB"
+        private val SEMITONES = intArrayOf(0, 2, 4, 5, 7, 9, 11)
     }
 }
 
@@ -254,4 +314,30 @@ object RepeatExpander {
         }
         return out
     }
+}
+
+/** 力度随位置的变化：两个记号之间不变；渐强渐弱里匀速变化，结束后停在新的力度上，直到下一个记号。 */
+internal class Loudness(marks: List<Pair<Int, Int>>, hairpins: List<Span>) {
+    private class Piece(val start: Int, val end: Int, val from: Int, val to: Int)
+    private val pieces = ArrayList<Piece>()
+
+    init {
+        var level = DEFAULT
+        val items = marks.map { (t, v) -> Triple(t, v, null as Span?) } + hairpins.map { Triple(it.start, 0, it) }
+        for ((t, v, pin) in items.sortedWith(compareBy({ it.first }, { if (it.third == null) 0 else 1 }))) {
+            if (pin == null) { level = v; pieces.add(Piece(t, t, v, v)); continue }
+            val up = pin.kind == SpanKind.CRESCENDO
+            // 线尾写着新的力度就变到那里，没写就变一级
+            val goal = marks.firstOrNull { it.first >= pin.end - TPQ / 2 && it.first <= pin.end + TPQ }?.second?.takeIf { if (up) it > level else it < level }
+                ?: (level + if (up) STEP else -STEP).coerceIn(LOW, HIGH)
+            pieces.add(Piece(t, pin.end, level, goal)); level = goal
+        }
+    }
+
+    fun at(t: Int): Int {
+        val p = pieces.lastOrNull { it.start <= t } ?: return DEFAULT
+        return if (t >= p.end) p.to else p.from + (p.to - p.from) * (t - p.start) / (p.end - p.start)
+    }
+
+    private companion object { const val DEFAULT = 76; const val STEP = 16; const val LOW = 32; const val HIGH = 112 }
 }
