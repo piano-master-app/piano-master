@@ -1,5 +1,6 @@
 package app.pianomaster.ui
 
+import app.pianomaster.data.LibraryItem
 import app.pianomaster.score.content.Lessons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -70,12 +71,23 @@ sealed interface PieceLoad {
     class Failed(val message: String) : PieceLoad
 }
 
+/** 最近读入的一首，连同它的来源。从曲目页进去练、练完返回时直接用，不再读一遍；曲谱改过，来源就对不上，会重新读。 */
+@Volatile private var recent: Pair<Any, Piece>? = null
+
 /** 在后台读入一首曲子，曲目页、分步学习和自由练习共用。 */
 @Composable
-fun loadPiece(app: Container, id: String): PieceLoad = produceState<PieceLoad>(PieceLoad.Busy, id) {
-    value = withContext(Dispatchers.Default) {
+fun loadPiece(app: Container, id: String): PieceLoad {
+    val item = remember(id) { app.library.items.value.firstOrNull { it.id == id } }
+    val source = remember(id) { listOf(id, item, if (item == null) app.courses.pack(id.substringBefore(':')) else null) }
+    val known = remember(id) { recent?.takeIf { it.first == source }?.second }
+    return produceState(known?.let { PieceLoad.Done(it) } ?: PieceLoad.Busy, id) {
+        if (known == null) value = readPiece(app, id, item).also { if (it is PieceLoad.Done) recent = source to it.piece }
+    }.value
+}
+
+private suspend fun readPiece(app: Container, id: String, item: LibraryItem?): PieceLoad =
+    withContext(Dispatchers.Default) {
         try {
-            val item = app.library.items.value.firstOrNull { it.id == id }
             val builtin = Songs.find(id)
             val course = if (item == null && builtin == null) app.courses.score(id) else null
             val score = when {
@@ -92,7 +104,6 @@ fun loadPiece(app: Container, id: String): PieceLoad = produceState<PieceLoad>(P
             PieceLoad.Failed(e.message ?: "打开失败")
         }
     }
-}.value
 
 @Composable
 fun WithPiece(app: Container, id: String, back: () -> Unit, content: @Composable (Piece) -> Unit) = when (val l = loadPiece(app, id)) {

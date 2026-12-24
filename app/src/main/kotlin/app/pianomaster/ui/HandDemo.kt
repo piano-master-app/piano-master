@@ -75,7 +75,7 @@ fun HandDemo(app: Container, c: PracticeController, modifier: Modifier = Modifie
     LifecycleResumeEffect(view) { view?.onResume(); onPauseOrDispose { view?.onPause() } }
     Box(modifier.clipToBounds().background(Color(0xFF303238)).semantics { contentDescription = "手势演示" }) {
         if (failed) return@Box
-        AndroidView({ HandView(it, c, { m -> marks = m }) { failed = true }.also { v -> v.angle = settings.handAngle; view = v } }, Modifier.fillMaxSize(), update = { it.angle = settings.handAngle })
+        if (pageSettled()) AndroidView({ HandView(it, c, { m -> marks = m }) { failed = true }.also { v -> v.angle = settings.handAngle; view = v } }, Modifier.fillMaxSize(), update = { it.angle = settings.handAngle })
         Canvas(Modifier.fillMaxSize()) {
             for (m in marks) {
                 val p = Offset(m.x * size.width, m.y * size.height); val r = 12.dp.toPx()

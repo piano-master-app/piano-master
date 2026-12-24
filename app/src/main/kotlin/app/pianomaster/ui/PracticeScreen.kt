@@ -128,6 +128,7 @@ fun rememberController(
 /** 曲谱区域。整个应用共用一个 WebView，换页面时把它移过来。 */
 @Composable
 fun ScorePane(app: Container, c: PracticeController, modifier: Modifier = Modifier, onTap: (Int) -> Unit) {
+    if (!pageSettled()) return Box(modifier.background(Palette.Paper), Alignment.Center) { CircularProgressIndicator() }
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val scale = settings.scoreScale
     LaunchedEffect(c, settings.fingers, settings.namesOnScore, settings.naming) {
