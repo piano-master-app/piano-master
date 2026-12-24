@@ -48,6 +48,8 @@ private val reachMax = doubleArrayOf(-103.0, -75.0, -46.0, -18.0, 1.0)
 private val fingerY = doubleArrayOf(13.2, 18.6, 19.3, 18.4, 16.5)
 private val fingerZ = doubleArrayOf(-110.0, -158.0, -171.0, -161.0, -133.0)
 private val webFractions = doubleArrayOf(0.0, 0.36, 0.59, 0.82, 1.0)
+/** 弹白键时，闲着的手指最深悬到哪里：刚好在黑键前面。 */
+private val hoverZ = doubleArrayOf(0.0, -45.0, -49.0, -45.0, -34.0)
 
 class Strike(val note: HandNote, k: HandShape.Key) {
     val dark = k.black
@@ -101,7 +103,7 @@ private fun prepare(notes: List<HandNote>, shape: HandShape): List<Strike> {
     }
 }
 
-private class Guide(var position: V3 = V3(), var pitch: Double = 0.0, var yaw: Double = 0.0, var roll: Double = 0.0, var leap: Double = 0.0, var idle: Double = 0.0, var wide: Double = 0.0) {
+private class Guide(var position: V3 = V3(), var pitch: Double = 0.0, var yaw: Double = 0.0, var roll: Double = 0.0, var leap: Double = 0.0, var idle: Double = 0.0, var wide: Double = 0.0, var deep: Double = 0.0) {
     fun rotation() = Q.around(yaw, V3(0.0, 1.0, 0.0)) * Q.around(pitch, V3(1.0, 0.0, 0.0)) * Q.around(roll, V3(0.0, 0.0, 1.0))
 }
 
@@ -204,9 +206,17 @@ private class Part(events: List<Strike>, right: Boolean, private val shape: Hand
         return cs
     }
 
+    /** 手转向时绕着指尖转：手腕要往旁边让这么多，手指才仍对着各自的键。 */
+    private fun swing(x: Double) = 150 * sin(limit((184 - x) * 0.00055, -0.24, 0.25))
+
     /** 让每组音的目标手位等于实际够得到的手位。 */
     fun calibrate(sample: (Double) -> V3) {
-        val targets = clusters.map { c -> val base = phrase(c.time).first.position; val landed = sample(c.time); V3(landed.x, limit(landed.y - base.y, -12.0, 12.0), landed.z) }
+        val targets = clusters.map { c ->
+            val base = phrase(c.time).first.position; val landed = sample(c.time)
+            var x = landed.x
+            repeat(3) { x = landed.x - swing(x) }
+            V3(x, limit(landed.y - base.y, -12.0, 12.0), landed.z)
+        }
         clusters.forEachIndexed { k, c -> c.x = targets[k].x; c.z = targets[k].z; c.yOffset = targets[k].y }
     }
 
@@ -294,7 +304,7 @@ private class Part(events: List<Strike>, right: Boolean, private val shape: Hand
         val ext = c.outer * (1 - 0.9 * c.across)
         val y = 51.4 - 6.5 * wide + c.yOffset + 3.6 * c.depth + 3 * ext * c.inside + 2.6 * raise - 2.6 * accent + floatArc * 4.5 + leap - 5 * c.across
         return Guide(
-            V3(x, y, c.z + floatArc * 3.5), idle = 1 - smoother(w / 0.55), leap = leap, wide = wide,
+            V3(x + swing(x), y, c.z + floatArc * 3.5), idle = 1 - smoother(w / 0.55), leap = leap, wide = wide, deep = c.depth,
             roll = (c.roll - 0.238 * ext - 0.105 * c.thumb * (1 - c.across)) * (1 - 0.35 * wide),
             pitch = 0.016 + 0.034 * raise - 0.021 * accent + 0.05 * c.across + 0.099 * c.thumb + 0.072 * ext * c.inside,
             yaw = limit((184 - x) * 0.00055, -0.24, 0.25) - 0.16 * c.across,
@@ -420,10 +430,10 @@ class HandPerformer(notes: List<HandNote>, private val shape: HandShape) {
     private fun uncross(tips: List<Tip>, wide: Double, passes: Int) {
         for (k in 0 until passes) {
             for (step in 1..3) {
-                val i = if (k % 2 == 0) step else 4 - step; val base = if (i == 3) mix(16.0, 19.2, wide) else mix(17.2, 22.0, wide)
-                push(tips, i, i + 1, max(if (i == 3) 14.2 else 15.6, base - limit(abs(tips[i].pos.z - tips[i + 1].pos.z) - 5, 0.0, 10.0) * 0.35))
+                val i = if (k % 2 == 0) step else 4 - step; val base = if (i == 3) mix(19.0, 21.0, wide) else mix(19.5, 22.0, wide)
+                push(tips, i, i + 1, max(if (i == 3) 16.0 else 17.0, base - limit(abs(tips[i].pos.z - tips[i + 1].pos.z) - 5, 0.0, 10.0) * 0.35))
             }
-            for (i in 1..3) for (j in i + 2..4) push(tips, i, j, (j - i) * 14.2)
+            for (i in 1..3) for (j in i + 2..4) push(tips, i, j, (j - i) * 16.0)
         }
     }
 
@@ -432,7 +442,7 @@ class HandPerformer(notes: List<HandNote>, private val shape: HandShape) {
         repeat(3) {
             val pulls = DoubleArray(5)
             for (i in 1..3) {
-                val excess = tips[i + 1].pos.x - tips[i].pos.x - (if (i == 3) mix(20.0, 32.0, wide) else mix(22.0, 40.0, wide))
+                val excess = tips[i + 1].pos.x - tips[i].pos.x - (if (i == 3) mix(23.5, 32.0, wide) else mix(24.0, 40.0, wide))
                 if (excess <= 0) continue
                 val fa = if (tips[i].fixed) 0.0 else (1 - tips[i].pin).pow(1.35); val fb = if (tips[i + 1].fixed) 0.0 else (1 - tips[i + 1].pin).pow(1.35)
                 if (fa + fb < 1e-4) continue
@@ -616,7 +626,7 @@ class HandPerformer(notes: List<HandNote>, private val shape: HandShape) {
             for (m in max(0, j - 4)..min(3, j)) w += spline[m] * binomial[j - m] / 96
             val f = i + j - 3
             val p = knots[k].memo(f) { steer(parts[k], f / 40.0) }
-            out.position += p.position * w; out.pitch += p.pitch * w; out.yaw += p.yaw * w; out.roll += p.roll * w; out.leap += p.leap * w; out.idle += p.idle * w; out.wide += p.wide * w
+            out.position += p.position * w; out.pitch += p.pitch * w; out.yaw += p.yaw * w; out.roll += p.roll * w; out.leap += p.leap * w; out.idle += p.idle * w; out.wide += p.wide * w; out.deep += p.deep * w
         }
         return out
     }
@@ -687,13 +697,13 @@ class HandPerformer(notes: List<HandNote>, private val shape: HandShape) {
             if (tip.touch) continue
             val p = tip.pos + shift * (1 - tip.pin)
             var targetX = baseX[i]
-            if (i in 1..3) {
+            if (i >= 1) {
                 val li = (i - 1 downTo 0).firstOrNull { anchored[it] || (it == 0 && hasLeft) } ?: -1
-                val ri = (i + 1..4).firstOrNull { anchored[it] || (it == 4 && hasRight) } ?: -1
+                val ri = if (i == 4) -1 else (i + 1..4).firstOrNull { anchored[it] || (it == 4 && hasRight) } ?: -1
                 var slot = baseX[i]
                 if (li >= 0 && ri >= 0 && anchorX[ri] - anchorX[li] > (ri - li) * 18.0 && anchorX[ri] - anchorX[li] <= 172) slot = mix(anchorX[li], anchorX[ri], (webFractions[i] - webFractions[li]) / (webFractions[ri] - webFractions[li]))
-                else if (li >= 1) slot = max(baseX[i], anchorX[li] + (i - li) * mix(18.0, 21.5, spread))
-                else if (ri in 0..3) slot = min(baseX[i], anchorX[ri] - (ri - i) * mix(18.0, 21.5, spread))
+                else if (li >= 1) slot = max(baseX[i], anchorX[li] + (i - li) * mix(22.0, 23.5, spread))
+                else if (ri in 0..3) slot = min(baseX[i], anchorX[ri] - (ri - i) * mix(22.0, 23.5, spread))
                 val half = digits[i].reach * 0.55
                 targetX = mix(baseX[i], limit(limit(slot, baseX[i] - 25, baseX[i] + 27), starts[i].x - half, starts[i].x + half), 0.78)
             }
@@ -711,7 +721,12 @@ class HandPerformer(notes: List<HandNote>, private val shape: HandShape) {
             val x = px - start.x; val spanY = sqrt(max(0.04 * l * l, l * l * 0.92 - x * x))
             if (abs(y - start.y) > spanY) y = start.y - min(start.y - y, spanY)
             val h = y - start.y; val forward = sqrt(max(l * l - x * x - h * h, 0.015 * l * l))
-            z = mix(z, start.z - forward, ease(1 - pin))
+            // 弹白键时闲着的手指弯起来，悬在白键上方，不伸到黑键中间去
+            val rest = if (i == 0) start.z - forward else max(start.z - forward, mix(hoverZ[i], start.z - forward, wrist.deep))
+            z = mix(z, rest, ease(1 - pin))
+            // 弯起来的手指落低一些，贴近键面，不悬在半空
+            val curl = ease((rest - (start.z - forward)) / 14) * ease(1 - pin)
+            y = mix(y, min(y, digits[i].radius + 4.5), curl)
             if (z < -48) y = max(y, mix(y, 23.85 + 0.52 * wrist.leap, ease((-z - 48) / 10) * ease((1 - pin) * 5)))
             tip.pos = V3(px, y, z)
         }
