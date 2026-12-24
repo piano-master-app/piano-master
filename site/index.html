@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Master - 免费开源的钢琴学习软件</title>
+<meta name="description" content="免费、开源的钢琴学习软件，有安卓版和 Mac 版。可以连接电钢琴练习，有入门课程，也可以导入自己的曲谱。没有广告，不用注册。">
+<link rel="canonical" href="https://piano-master-app.github.io/piano-master/">
+<link rel="alternate" hreflang="zh-CN" href="https://piano-master-app.github.io/piano-master/">
+<link rel="alternate" hreflang="en" href="https://piano-master-app.github.io/piano-master/en/">
+<link rel="alternate" hreflang="x-default" href="https://piano-master-app.github.io/piano-master/en/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Piano Master - 免费开源的钢琴学习软件">
+<meta property="og:description" content="免费、开源的钢琴学习软件，有安卓版和 Mac 版。可以连接电钢琴练习，有入门课程，也可以导入自己的曲谱。没有广告，不用注册。">
+<meta property="og:url" content="https://piano-master-app.github.io/piano-master/">
+<meta property="og:image" content="https://piano-master-app.github.io/piano-master/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d1018">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kb-w" viewBox="0 0 140 56"><g class="kb-w"><rect x="0.5" y=".5" width="9" height="55" rx="1.5"/><rect x="10.5" y=".5" width="9" height="55" rx="1.5"/><rect x="20.5" y=".5" width="9" height="55" rx="1.5"/><rect x="30.5" y=".5" width="9" height="55" rx="1.5"/><rect x="40.5" y=".5" width="9" height="55" rx="1.5"/><rect x="50.5" y=".5" width="9" height="55" rx="1.5"/><rect x="60.5" y=".5" width="9" height="55" rx="1.5"/><rect x="70.5" y=".5" width="9" height="55" rx="1.5"/><rect x="80.5" y=".5" width="9" height="55" rx="1.5"/><rect x="90.5" y=".5" width="9" height="55" rx="1.5"/><rect x="100.5" y=".5" width="9" height="55" rx="1.5"/><rect x="110.5" y=".5" width="9" height="55" rx="1.5"/><rect x="120.5" y=".5" width="9" height="55" rx="1.5"/><rect x="130.5" y=".5" width="9" height="55" rx="1.5"/></g></symbol><symbol id="kb-b" viewBox="0 0 140 56"><g class="kb-b"><rect x="7" y="0" width="6" height="33" rx="1"/><rect x="17" y="0" width="6" height="33" rx="1"/><rect x="37" y="0" width="6" height="33" rx="1"/><rect x="47" y="0" width="6" height="33" rx="1"/><rect x="57" y="0" width="6" height="33" rx="1"/><rect x="77" y="0" width="6" height="33" rx="1"/><rect x="87" y="0" width="6" height="33" rx="1"/><rect x="107" y="0" width="6" height="33" rx="1"/><rect x="117" y="0" width="6" height="33" rx="1"/><rect x="127" y="0" width="6" height="33" rx="1"/></g></symbol></svg>
+<header class="piano" data-piano data-base="">
+  <script type="application/json" data-text>{"staff": "五线谱：欢乐颂第一句", "start": "可以试弹：按蓝色的键，圆圈里的数字表示用第几指。", "first": "对了。下一个音还是 E，用 3 指。", "next": "对了。下一个音是 {n}，用 {f} 指。", "wrong": "弹成 {a} 了，应该是 {b}。", "done": "弹完了，这是《欢乐颂》的第一句。", "playing": "正在播放示范。", "turn": "示范播完了，你来弹。", "listen": "听示范", "stop": "停止", "again": "再弹一遍"}</script>
+  <div class="wrap">
+    <div class="bar">
+      <a class="mark" href="./">Piano Master</a>
+      <nav>
+        <a href="#download">下载</a>
+        <a href="https://github.com/piano-master-app/piano-master">GitHub</a>
+        <a href="en/" lang="en" hreflang="en">English</a>
+      </nav>
+    </div>
+    <div class="lead">
+      <div class="pitch">
+        <h1><span>免费、开源的</span><span>钢琴学习软件</span></h1>
+        <p>有安卓版和 Mac 版。用 USB 线接上电钢琴或 MIDI 键盘，弹的时候会判断每个音对不对。可以跟着课程从零学，也可以导入自己的曲谱练。没有广告，不用注册。</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/piano-master-app/piano-master/releases/latest">下载安卓版</a>
+          <a class="button quiet" href="https://github.com/piano-master-app/piano-master-mac/releases/latest">下载 Mac 版</a>
+        </div>
+      </div>
+      <div class="desk">
+        <div class="staff"><img src="img/staff-wide.svg" width="1303" height="176" alt="五线谱：欢乐颂第一句"></div>
+        <div class="coach"><p aria-live="polite"><noscript>这里有一个可以试弹的键盘，需要打开 JavaScript。</noscript></p><button type="button" hidden>听示范</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="keys" role="group" tabindex="0" aria-label="可以试弹的钢琴键盘。电脑键盘 A S D F G 对应 C D E F G。"></div>
+</header>
+
+<main id="main">
+  <section>
+    <div class="wrap">
+      <div class="intro">
+        <h2>分段学习</h2>
+        <p>软件会把曲子分成几段，每段按下面五步练。</p>
+      </div>
+      <ol class="steps">
+        <li><svg viewBox="0 0 140 72" aria-hidden="true"><path class="wave" d="M52 8q4.5-7 9 0t9 0 9 0 9 0"/><use href="#kb-w" y="16" width="140" height="56"/><use href="#kb-b" y="16" width="140" height="56"/></svg><h3>听一遍</h3><p>先听示范。</p></li>
+        <li><svg viewBox="0 0 140 72" aria-hidden="true"><use href="#kb-w" y="16" width="140" height="56"/><rect class="tint-r" x="70" y="16" width="70" height="56" rx="2"/><use href="#kb-b" y="16" width="140" height="56"/></svg><h3>右手</h3><p>单独练右手，弹对一个音才进到下一个。</p></li>
+        <li><svg viewBox="0 0 140 72" aria-hidden="true"><use href="#kb-w" y="16" width="140" height="56"/><rect class="tint-l" x="0" y="16" width="70" height="56" rx="2"/><use href="#kb-b" y="16" width="140" height="56"/></svg><h3>左手</h3><p>单独练左手，方法一样。</p></li>
+        <li><svg viewBox="0 0 140 72" aria-hidden="true"><use href="#kb-w" y="16" width="140" height="56"/><rect class="tint-l" x="0" y="16" width="70" height="56" rx="2"/><rect class="tint-r" x="70" y="16" width="70" height="56" rx="2"/><use href="#kb-b" y="16" width="140" height="56"/></svg><h3>双手慢合</h3><p>两只手一起弹，不限速度。</p></li>
+        <li><svg viewBox="0 0 140 72" aria-hidden="true"><circle class="beat" cx="25" cy="7" r="3"/><circle class="beat" cx="55" cy="7" r="3"/><circle class="beat" cx="85" cy="7" r="3"/><circle class="beat" cx="115" cy="7" r="3"/><use href="#kb-w" y="16" width="140" height="56"/><rect class="tint-l" x="0" y="16" width="70" height="56" rx="2"/><rect class="tint-r" x="70" y="16" width="70" height="56" rx="2"/><use href="#kb-b" y="16" width="140" height="56"/></svg><h3>跟拍 60%</h3><p>用原速的 60% 跟着节拍弹，弹完有评分。</p></li>
+      </ol>
+      <div class="split">
+        <div class="intro"><p>每段都练过以后，再连起来弹整首，速度从 70% 逐步提到 100%。重复的段落不用再练。如果错得比较多，软件会建议放慢速度，或者只练出错的小节。</p></div>
+        <img class="shot" src="img/piece.webp" width="1600" height="1000" alt="曲目页：欢乐颂分成四段，每段有听一遍、右手、左手、双手慢合、跟拍 60% 五步，第 4 段标着和第 2 段一模一样，不用再学" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <section class="hands">
+    <div class="wrap">
+      <div class="intro">
+        <h2>3D 手势演示</h2>
+        <p>用 3D 双手演示每个音用哪根手指，可以切换弹琴者、俯视、侧面三个角度。右手是蓝色，左手是橙色，五线谱和键盘上也是这两种颜色。</p>
+      </div>
+    </div>
+    <picture>
+      <source media="(max-width: 40rem)" srcset="img/hands-narrow.webp" width="1200" height="428">
+      <img src="img/hands.webp" width="2400" height="493" alt="3D 双手放在琴键上，左手 5 指和 1 指、右手 3 指的位置标着编号" loading="lazy">
+    </picture>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="split">
+        <div class="intro">
+          <h2>导入自己的曲谱</h2>
+          <p>导入后可以分手练、调整速度、循环某几个小节。曲谱上没有标指法的，软件会给出推荐指法。</p>
+        </div>
+        <img class="shot" src="img/both.webp" width="1600" height="1000" alt="练习页：上面是五线谱，中间是下落的音符，下面是键盘。蓝色是右手，橙色是左手" loading="lazy">
+      </div>
+      <table class="formats">
+        <thead><tr><th scope="col">曲谱</th><th scope="col">安卓版</th><th scope="col">Mac 版</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">MuseScore、MusicXML、MIDI<small>mscz、mscx、mxl、musicxml、mid</small></th><td data-on="安卓版">直接导入</td><td data-on="Mac 版">直接导入</td></tr>
+          <tr><th scope="row">打谱软件导出的 PDF<small>例如 MuseScore 导出的</small></th><td data-on="安卓版">先在 Mac 上导入，再同步到平板</td><td data-on="Mac 版">直接导入，几秒钟读完</td></tr>
+          <tr><th scope="row">照片、扫描件<small>JPG、PNG、HEIC、扫描的 PDF</small></th><td data-on="安卓版">拍照后由配对的 Mac 识别</td><td data-on="Mac 版">在 Mac 上识别</td></tr>
+        </tbody>
+      </table>
+      <p class="note-small" style="margin-top:1.25rem;max-width:46rem">照片识别会有错误，照片拍歪或者背面透字时错误更多。识别完成后，Mac 版会标出可能有错的地方，可以对照原图修改。</p>
+    </div>
+  </section>
+
+  <section class="sheet">
+    <div class="wrap split turn">
+      <div class="intro">
+        <h2>每日计划和课程</h2>
+        <p>设置每天练习的时长后，软件会安排当天的内容，包括热身、复习、新课和正在学的曲子。</p>
+        <h3>入门课程</h3>
+        <p>8 个单元，23 课，从坐姿和手型开始。</p>
+        <h3>拜厄</h3>
+        <p>作品 101，包括预备练习、第 1 到 109 条和附录，共 140 课。</p>
+        <h3>车尔尼 599</h3>
+        <p>全部 100 条，每条一课。</p>
+        <p>拜厄和车尔尼 599 需要另外<a href="https://github.com/piano-master-app/piano-master-courses">下载课包</a>，也是免费的。还可以用自己的曲谱做课包。</p>
+      </div>
+      <img class="shot" src="img/home.webp" width="1600" height="760" alt="首页：今天练这些，每日目标 15 分钟，下面是八个单元的学习路线" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap split">
+      <div class="intro">
+        <h2>平板和 Mac 同步</h2>
+        <p>安卓版和 Mac 版都可以单独使用。配对以后，曲谱、练习记录和课程进度会自动同步，支持配对多台平板。</p>
+        <h3>局域网传输</h3>
+        <p>设备之间直接传输，全程加密，不经过服务器，也不需要账号。</p>
+        <h3>本机识谱</h3>
+        <p>照片识谱在 Mac 上运行，照片不会上传到网上。</p>
+      </div>
+      <img src="img/mac-lesson.webp" width="1200" height="868" alt="Mac 版课程页：车尔尼 599 第 74 条，上面是五线谱，下面是 3D 双手示范" loading="lazy">
+    </div>
+  </section>
+
+  <section class="sheet">
+    <div class="wrap">
+      <div class="intro">
+        <h2>目前的不足</h2>
+        <p>现在是早期版本，下载前请先了解：</p>
+      </div>
+      <ul class="plain">
+        <li>课程讲解、推荐指法和手势演示还没有经过钢琴老师审核。</li>
+        <li>只在少数电钢琴和平板上测试过，可能会遇到连不上、有延迟或者漏音的情况。</li>
+        <li>界面只有中文。</li>
+      </ul>
+      <p style="margin-top:1.25rem">遇到问题或者有建议，可以在 <a href="https://github.com/piano-master-app/piano-master/issues">GitHub</a> 上反馈。</p>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <h2>下载</h2>
+      <ul class="get">
+        <li><div><h3>安卓版</h3><p>需要 Android 10 或更高版本。平板和手机都可以用，界面主要按平板横屏设计。安装时如果提示“未知来源”，选择允许。</p></div><a class="button" href="https://github.com/piano-master-app/piano-master/releases/latest">下载安装包</a></li>
+        <li><div><h3>Mac 版</h3><p>需要 macOS 14 或更高版本，只支持 Apple 芯片。</p></div><a class="button" href="https://github.com/piano-master-app/piano-master-mac/releases/latest">下载安装包</a></li>
+        <li><div><h3>课包</h3><p>拜厄、车尔尼 599。下载后在软件的“课程”页导入。</p></div><a class="button" href="https://github.com/piano-master-app/piano-master-courses#readme">查看课包</a></li>
+      </ul>
+      <p class="note-small" style="margin-top:1.25rem;max-width:46rem">电钢琴和 MIDI 键盘用 USB 线连接，Mac 版也支持蓝牙 MIDI。没有琴的话，可以用屏幕上的键盘。</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Piano Master 以 <a href="https://github.com/piano-master-app/piano-master/blob/main/LICENSE">GPL-3.0</a> 或更新版本开源。源代码：<a href="https://github.com/piano-master-app/piano-master">安卓版</a>、<a href="https://github.com/piano-master-app/piano-master-mac">Mac 版</a>、<a href="https://github.com/piano-master-app/piano-master-courses">课包</a>。</p>
+    <p>钢琴音色：Salamander Grand Piano，作者 Alexander Holm，<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>，本页使用了其中五个音，转为 MP3。五线谱用 Verovio 排版，乐谱字体 Bravura；网页字体 Figtree、Libre Caslon Display，均为 OFL 1.1 授权。本页不收集任何数据。</p>
+  </div>
+</footer>
+<script src="piano.js" defer></script>
+</body>
+</html>

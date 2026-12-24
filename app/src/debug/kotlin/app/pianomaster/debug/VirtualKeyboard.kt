@@ -30,8 +30,8 @@ class VirtualKeyboard : MidiDeviceService() {
 }
 
 /**
- * adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es do enable|disable|count
- * adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es play "0:60+48,600:60,1200:67"
+ * adb shell am broadcast -n app.pianomaster.debug/app.pianomaster.debug.VirtualKeyboardControl --es do enable|disable|count
+ * adb shell am broadcast -n app.pianomaster.debug/app.pianomaster.debug.VirtualKeyboardControl --es play "0:60+48,600:60,1200:67"
  * play 的格式为“毫秒:音+音”，每组默认按住 180 毫秒，可用 --ei hold 毫秒 修改。
  */
 class VirtualKeyboardControl : BroadcastReceiver() {

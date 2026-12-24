@@ -1,8 +1,8 @@
 # Piano Master
 
-安卓钢琴学习应用，平板横屏优先，也能在手机上用。免费、开源，不连接任何服务器，没有账号，没有广告；联网权限只用来在局域网里和已配对的 Mac 同步。
+**简体中文** · [English](README.en.md) · [网站](https://piano-master-app.github.io/piano-master/)
 
-*A free, open-source piano learning app for Android tablets: guided courses, MuseScore/MusicXML/MIDI import, MIDI keyboard practice with instant feedback, and a 3D hand demo. The interface is in Chinese. A [macOS companion](https://github.com/piano-master-app/piano-master-mac) adds sheet-music scanning and sync.*
+安卓钢琴学习应用，平板横屏优先，也能在手机上用。免费、开源，不连接任何服务器，没有账号，没有广告；联网权限只用来在局域网里和已配对的 Mac 同步。
 
 ![每日计划](docs/images/home.png)
 ![练习：五线谱和下落音符](docs/images/practice.png)
@@ -52,6 +52,7 @@
 | `app/src/main/assets/engraver/` | 曲谱显示网页，排版引擎为 Verovio |
 | `docs/score-format.md`、`docs/course-format.md`、`docs/sync-protocol.md` | 与桌面端互通的曲谱格式、课包格式、同步协议。改动时两个仓库要一起改 |
 | `tools/omr/` | 拍照识谱的试验脚本和结论，供桌面端参考 |
+| `site/` | 介绍网站，中文和英文各一页。推送到 main 后由 GitHub Actions 发布 |
 | `app/src/debug/` | 仅调试版：虚拟 MIDI 键盘；直接指定 Mac 地址（模拟器收不到局域网广播） |
 
 所有格式先读成同一个 `Score`，再由 `Timeline` 展开反复、合并延音线、换算成毫秒；`PracticeSession` 只做判定，
@@ -84,8 +85,8 @@
 没有 MIDI 键盘时，调试版可以用虚拟键盘：
 
 ```bash
-adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es do enable
-adb shell am broadcast -n app.pianomaster/.debug.VirtualKeyboardControl --es play "0:60+48,600:62"
+adb shell am broadcast -n app.pianomaster.debug/app.pianomaster.debug.VirtualKeyboardControl --es do enable
+adb shell am broadcast -n app.pianomaster.debug/app.pianomaster.debug.VirtualKeyboardControl --es play "0:60+48,600:62"
 ```
 
 ## 参与
