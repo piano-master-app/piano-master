@@ -79,7 +79,7 @@
 与 Mac 端真正对接的测试由[桌面端仓库](https://github.com/piano-master-app/piano-master-mac)的 `scripts/synctest.sh` 启动。
 
 正式签名：在工程根目录新建 `keystore.properties`，写入 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。
-没有该文件时用调试签名，只适合自己安装。
+调试版和正式版都用它；没有该文件时两者都用调试签名，只适合自己安装。
 
 没有 MIDI 键盘时，调试版可以用虚拟键盘：
 

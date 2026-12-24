@@ -30,10 +30,14 @@ android {
         }
     }
 
+    // 调试版和正式版用同一个签名；没有正式签名时都用调试签名，只供本机安装测试
+    val signing = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+
     buildTypes {
         // 调试版用单独的编号，可以和正式版同时装在一台设备上，互不影响数据
         debug {
             applicationIdSuffix = ".debug"; versionNameSuffix = "-debug"
+            signingConfig = signing
             // -PminifyDebug：带着调试入口检查混淆压缩后是否正常
             if (providers.gradleProperty("minifyDebug").isPresent) {
                 isMinifyEnabled = true
@@ -41,8 +45,7 @@ android {
             }
         }
         release {
-            // 没有正式签名时用调试签名，只供本机安装测试
-            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+            signingConfig = signing
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
