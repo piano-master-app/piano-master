@@ -4,7 +4,7 @@
 
 A piano learning app for Android, designed for tablets in landscape and usable on phones. It’s free and open source, with no accounts, no ads and no server. It only uses the network to sync with a paired Mac on your home network.
 
-The interface, lessons and most of the documentation are in Chinese for now.
+The app is in English and Chinese. Most of the documentation is in Chinese.
 
 ![Daily plan](docs/images/home.png)
 ![Practising with staff notation and falling notes](docs/images/practice.png)
@@ -42,6 +42,7 @@ If you already play, you can choose a later starting point, mark lessons as know
 - **Hand demo**: 3D hands show how to play, from three angles. On by default when listening and in slow practice. See [docs/hand-motion.md](docs/hand-motion.md) (Chinese)
 - **Suggested fingering** for scores that have none, on key notes only or on all of them
 - **Light and dark themes**, following the system or fixed; the score changes too
+- **English and Chinese**, following the system or chosen in Settings, including the lessons and built-in pieces
 - **Also**: note-reading drills, chord recognition, scales and Hanon
 
 ## Project layout
@@ -58,6 +59,10 @@ If you already play, you can choose a later starting point, mark lessons as know
 | `app/src/debug/` | Debug builds only: a virtual MIDI keyboard, and a way to set the Mac's address by hand (the emulator can't receive local broadcasts) |
 
 Every format is first read into the same `Score`. `Timeline` then expands repeats, joins ties and converts to milliseconds. `PracticeSession` only does the judging and knows nothing about threads, sound or UI, so it can be unit-tested directly. A new import source only needs to produce a `Score` or MusicXML.
+
+### Text and languages
+
+Text in the code is written in Chinese and wrapped in `t("…")`, which looks up the translation. The English text is in two JSON files: `score/src/main/resources/lang/content.en.json` (lessons, pieces and practice logic, shared with the Mac app) and `app/src/main/resources/lang/app.en.json` (the interface). `LangTest` checks that nothing is missing. To add a language, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### UI colours
 
@@ -95,6 +100,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) (Chinese). Issues in English are welcome.
 
 Copyright (C) 2026 xVanTuring. Released under [GPL-3.0](LICENSE) or later, with no warranty.
 
-Third-party works and their licenses are listed in [NOTICE.txt](app/src/main/assets/licenses/NOTICE.txt) and in the app under 设置 → 开源许可 (Settings → Open-source licenses): Verovio (LGPL-3.0), Salamander Grand Piano (CC BY 3.0), Bravura (OFL 1.1), OpenPiano (MIT), the hand model (CC0), AndroidX and Kotlin (Apache-2.0).
+Third-party works and their licenses are listed in [NOTICE.txt](app/src/main/assets/licenses/NOTICE.txt) and in the app under Settings → Open-source licenses: Verovio (LGPL-3.0), Salamander Grand Piano (CC BY 3.0), Bravura (OFL 1.1), OpenPiano (MIT), the hand model (CC0), AndroidX and Kotlin (Apache-2.0).
 
 Scores and course packs that you make or export with this app are yours and are not covered by this license.

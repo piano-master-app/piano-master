@@ -30,6 +30,7 @@ import app.pianomaster.practice.KeyBoardState
 import app.pianomaster.practice.KeyState
 import app.pianomaster.score.Hand
 import app.pianomaster.score.Naming
+import app.pianomaster.score.t
 
 private val BLACK = booleanArrayOf(false, true, false, true, false, false, true, false, true, false, true, false)
 /** 手机横放这类很矮的屏幕：琴键变矮、说明收短，把高度留给曲谱。 */
@@ -103,7 +104,7 @@ fun PianoKeyboard(
             held.values.forEach { up?.invoke(it) }
         }
     }
-    Canvas(modifier.then(touch).semantics { contentDescription = "钢琴键盘" }) {
+    Canvas(modifier.then(touch).semantics { contentDescription = t("钢琴键盘") }) {
         state.version
         drawRect(Color(0xFF15181F))
         for (m in layout.range) if (!isBlack(m)) key(m, layout, state, measurer, showNames, showFingers, labels, naming)
@@ -149,7 +150,7 @@ private fun DrawScope.key(
     if (!black && names && (w > 20 * density || m % 12 == 0)) {
         // 八度编号对初学者没有用处，只把中央 C 单独标出来
         val style = TextStyle(color = if (active != null) Color.White else Color(0xFF9A978E), fontSize = if (w > 26 * density) 12.sp else 9.sp)
-        val full = if (m == 60 && naming == Naming.LETTER) measurer.measure("中央C", style) else null
+        val full = if (m == 60 && naming == Naming.LETTER) measurer.measure(t("中央C"), style) else null
         val t = full?.takeIf { it.size.width <= w } ?: measurer.measure(naming.of(m), style)
         drawText(t, topLeft = Offset(x + (w - t.size.width) / 2, h - t.size.height - 6 * density))
     }

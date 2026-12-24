@@ -18,6 +18,7 @@ import androidx.webkit.WebViewAssetLoader
 import app.pianomaster.score.Score
 import app.pianomaster.score.Timeline
 import java.io.ByteArrayInputStream
+import app.pianomaster.score.t
 
 /**
  * 曲谱排版。引擎启动较慢（约 8 MB），所以整个应用只用一个 WebView，切换曲谱时重复使用。
@@ -76,7 +77,7 @@ class ScoreEngraver(context: Context) {
                 // 系统内存不足时网页进程可能被结束：丢弃旧视图，下次显示时重建
                 Log.w(TAG, "曲谱网页进程已退出")
                 web = null; pageReady = false
-                state = State.Failed("曲谱显示被系统中断，请返回后重新打开")
+                state = State.Failed(t("曲谱显示被系统中断，请返回后重新打开"))
                 return true
             }
         }

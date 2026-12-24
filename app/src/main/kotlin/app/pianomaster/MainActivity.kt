@@ -31,7 +31,11 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (savedInstanceState == null) accept(intent)
         val container = (application as PianoApp).container
+        container.useLanguage()      // 系统语言改过时，应用可能还在后台没退出
         setContent {
+            val language = container.settings.state.collectAsStateWithLifecycle().value.language
+            // 换语言时整页重建，记在变量里的文字也跟着换
+            LaunchedEffect(language) { if (container.useLanguage()) recreate() }
             val dark = isDark(container.settings.state.collectAsStateWithLifecycle().value.theme)
             // 状态栏、导航栏的图标深浅跟着应用里选的主题走，不只看系统设置
             LaunchedEffect(dark) {

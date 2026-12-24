@@ -86,6 +86,7 @@ import app.pianomaster.score.content.InfoStep
 import app.pianomaster.score.content.PlayStep
 import app.pianomaster.score.content.ReadNotesStep
 import kotlinx.coroutines.delay
+import app.pianomaster.score.t
 
 /** 讲解、答题类页面的按键处理：发声、显示按下状态，并把按键交给 [onKey] 判断对错。 */
 @Composable
@@ -131,7 +132,7 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
     val packs by app.courses.packs.collectAsStateWithLifecycle()
     // 学到一半时课包被另一台设备更新，也继续用打开时的内容
     val lesson = remember(id, packs != null) { app.courses.lesson(id) }
-    if (lesson == null) return Center { if (packs == null) CircularProgressIndicator() else { Text("找不到这一课，课包可能已经删除"); Spacer(Modifier.height(12.dp)); Button(back) { Text("返回") } } }
+    if (lesson == null) return Center { if (packs == null) CircularProgressIndicator() else { Text(t("找不到这一课，课包可能已经删除")); Spacer(Modifier.height(12.dp)); Button(back) { Text(t("返回")) } } }
     val steps = remember(id, review) { if (review) lesson.reviewSteps else lesson.steps }
     // 课包里的曲谱用到时才解析，先在后台准备好
     LaunchedEffect(id) { withContext(Dispatchers.Default) { steps.forEach { runCatching { (it as? PlayStep)?.score() ?: (it as? InfoStep)?.score?.invoke() } } } }
@@ -145,9 +146,9 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.Rounded.Close, "退出课程") }
-            if (index in 1 until steps.size) IconButton({ index-- }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "上一步") }
-            Text(if (review) "复习：${lesson.title}" else lesson.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            IconButton(back) { Icon(Icons.Rounded.Close, t("退出课程")) }
+            if (index in 1 until steps.size) IconButton({ index-- }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("上一步")) }
+            Text(if (review) t("复习：{0}", t(lesson.title)) else t(lesson.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(20.dp))
             LinearProgressIndicator({ index / steps.size.toFloat() }, Modifier.weight(1f).height(8.dp), color = Palette.Ok, trackColor = Palette.Line, gapSize = 0.dp, drawStopIndicator = {})
             Text("${(index + 1).coerceAtMost(steps.size)} / ${steps.size}", Modifier.padding(horizontal = 14.dp), color = Palette.Muted)
@@ -158,8 +159,8 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
             Center {
                 Icon(Icons.Rounded.CheckCircle, null, Modifier.size(88.dp), tint = Palette.Ok)
                 Spacer(Modifier.height(12.dp))
-                Text(if (review) "复习完成" else "学会了：${lesson.title}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(if (review) "隔几天会再提醒你复习一次。" else "明天会安排一次简短的复习，帮你记牢。", color = Palette.Muted)
+                Text(if (review) t("复习完成") else t("学会了：{0}", t(lesson.title)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (review) t("隔几天会再提醒你复习一次。") else t("明天会安排一次简短的复习，帮你记牢。"), color = Palette.Muted)
                 // 第一次学完时，正是愿意养成习惯的时候
                 if (!review && app.progress.value.learned.size <= 1 && app.settings.value.reminderAt == null) {
                     Spacer(Modifier.height(20.dp))
@@ -167,9 +168,9 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
                 }
                 Spacer(Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    lesson.piece?.let { p -> OutlinedButton({ piece(p) }) { Text("分段细练") } }
-                    if (next != null && !review) OutlinedButton({ open(next.id) }) { Text("接着学：${next.title}") }
-                    Button(back) { Text("完成") }
+                    lesson.piece?.let { p -> OutlinedButton({ piece(p) }) { Text(t("分段细练")) } }
+                    if (next != null && !review) OutlinedButton({ open(next.id) }) { Text(t("接着学：{0}", t(next.title))) }
+                    Button(back) { Text(t("完成")) }
                 }
             }
         } else key(id, index) {
@@ -178,11 +179,11 @@ fun LessonPlayer(app: Container, id: String, review: Boolean, back: () -> Unit, 
                 is InfoStep -> if (s.score != null) ScoreInfo(app, s, done) else Info(app, s, done)
                 is TryKeysStep -> TryKeys(app, s, done)
                 is FindKeysStep -> FindKeys(app, s, done)
-                is ReadNotesStep -> ReadNotes(app, s.title, s.pool, s.count, s.hints, done)
+                is ReadNotesStep -> ReadNotes(app, t(s.title), s.pool, s.count, s.hints, done)
                 is PlayStep -> {
                     val score = remember { s.score() }
                     val timeline = remember { Timeline.of(score) }
-                    GuidedPlay(app, score, timeline, null, s.title, s.text, PracticeConfig(s.mode, s.hands, s.speed, anyPitch = s.anyPitch), s.view,
+                    GuidedPlay(app, score, timeline, null, t(s.title), t(s.text), PracticeConfig(s.mode, s.hands, s.speed, anyPitch = s.anyPitch), s.view,
                         // 学识谱的阶段不一直亮键，否则会只看键盘不看谱
                         hints = if (s.view == PlayView.STAFF) HintMode.STUCK else HintMode.ALWAYS, passPercent = s.passPercent, range = score.rangeOf(s.measures), onDone = done)
                 }
@@ -198,18 +199,18 @@ private fun TryKeys(app: Container, s: TryKeysStep, done: () -> Unit) {
     val enough = pressed.size >= s.count
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(if (shortScreen()) 8.dp else 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text(s.title, style = if (shortScreen()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(t(s.title), style = if (shortScreen()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            Text(s.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+            Text(t(s.text), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(s.count) { i -> Box(Modifier.size(18.dp).clip(CircleShape).background(if (i < pressed.size) Palette.Ok else Palette.Line)) }
             }
             Spacer(Modifier.height(14.dp))
             val last = pressed.lastOrNull()
-            Text(when { last == null -> " "; last < 55 -> "低沉的声音"; last > 72 -> "明亮的声音"; else -> "中间的声音" }, color = Palette.Muted, style = MaterialTheme.typography.titleMedium)
+            Text(when { last == null -> " "; last < 55 -> t("低沉的声音"); last > 72 -> t("明亮的声音"); else -> t("中间的声音") }, color = Palette.Muted, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(14.dp))
-            Button(done, enabled = enough) { Text("继续") }
+            Button(done, enabled = enough) { Text(t("继续")) }
         }
         QuizKeyboard(app, keys, remember { KeyLayout(36..95) }, names = false)
     }
@@ -226,12 +227,12 @@ private fun Info(app: Container, s: InfoStep, done: () -> Unit) {
         val visual = s.picture != null || s.staff.isNotEmpty()
         val words: @Composable (Modifier) -> Unit = { m ->
             Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-                Text(s.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text(t(s.title), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
-                s.text.split("\n\n").forEach { Text(it, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal) }
+                t(s.text).split("\n\n").forEach { Text(it, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal) }
                 Checks(s.checks, checked)
                 Spacer(Modifier.height(16.dp))
-                Button(done) { Text(if (s.checks.isNotEmpty() && checked.size < s.checks.size) "知道了" else "继续", style = MaterialTheme.typography.titleMedium) }
+                Button(done) { Text(if (s.checks.isNotEmpty() && checked.size < s.checks.size) t("知道了") else t("继续"), style = MaterialTheme.typography.titleMedium) }
             }
         }
         val picture: @Composable (Modifier) -> Unit = { m ->
@@ -246,7 +247,7 @@ private fun Info(app: Container, s: InfoStep, done: () -> Unit) {
                 words(Modifier.weight(1.2f))
             }
             // 讲坐姿手型时不需要键盘，把地方留给图
-            if (s.keys.isNotEmpty() || s.picture == null) QuizKeyboard(app, keys, layout, s.keys.associate { it.midi to it.label })
+            if (s.keys.isNotEmpty() || s.picture == null) QuizKeyboard(app, keys, layout, s.keys.associate { it.midi to t(it.label) })
         }
     }
 }
@@ -256,7 +257,7 @@ private fun Checks(all: List<String>, checked: SnapshotStateList<Int>) = all.for
     val on = i in checked
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { if (on) checked.remove(i) else checked.add(i) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(on, { if (on) checked.remove(i) else checked.add(i) })
-        Text(c, style = MaterialTheme.typography.titleMedium)
+        Text(t(c), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -269,14 +270,14 @@ private fun ScoreInfo(app: Container, s: InfoStep, done: () -> Unit) {
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m.padding(horizontal = 28.dp, vertical = 12.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Text(s.title, style = MaterialTheme.typography.headlineMedium)
+                Text(t(s.title), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(12.dp))
-                s.text.split("\n\n").forEach { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal) }
+                t(s.text).split("\n\n").forEach { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal) }
                 Checks(s.checks, checked)
             }
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
-                OutlinedButton({ c.toggle() }) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(if (c.playing) "停下" else "听一听") }
-                Button(done) { Text("继续") }
+                OutlinedButton({ c.toggle() }) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(if (c.playing) t("停下") else t("听一听")) }
+                Button(done) { Text(t("继续")) }
             }
         }
     }
@@ -310,9 +311,9 @@ private fun FindKeys(app: Container, s: FindKeysStep, done: () -> Unit) {
     LaunchedEffect(miss) { if (miss >= 2) keys.first.setHints(listOf(hintNote(prompt.midi))) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text("${s.title}　${i + 1} / ${s.prompts.size}", color = Palette.Muted)
-            Text(prompt.text, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = if (solved) Palette.Ok else Palette.Ink)
-            Text(if (solved) "对了" else if (miss >= 2) "看键盘上的提示" else if (miss == 1) "不对，再找找" else " ", color = if (solved) Palette.Ok else Palette.Bad)
+            Text("${t(s.title)}　${i + 1} / ${s.prompts.size}", color = Palette.Muted)
+            Text(t(prompt.text), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = if (solved) Palette.Ok else Palette.Ink)
+            Text(if (solved) t("对了") else if (miss >= 2) t("看键盘上的提示") else if (miss == 1) t("不对，再找找") else " ", color = if (solved) Palette.Ok else Palette.Bad)
         }
         QuizKeyboard(app, keys, remember { KeyLayout(48..83) }, names = false)
     }
@@ -341,7 +342,7 @@ fun ReadNotes(app: Container, title: String, pool: List<Int>, count: Int, hints:
         Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
             Text("$title　${i + 1} / $count", color = Palette.Muted)
             StaffView(listOf(target), Modifier.width(320.dp).weight(1f, fill = false).height(260.dp), if (solved) mapOf(target to Palette.Ok) else emptyMap(), treble = treble ?: (pool.average() > 56))
-            Text(if (hints || solved || miss >= 2) name else if (miss == 1) "不对，再看看" else " ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+            Text(if (hints || solved || miss >= 2) name else if (miss == 1) t("不对，再看看") else " ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                 color = if (solved) Palette.Ok else if (miss == 1 && !hints) Palette.Bad else Palette.Ink)
         }
         QuizKeyboard(app, keys, layout, names = hints)

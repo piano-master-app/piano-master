@@ -37,14 +37,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.pianomaster.score.t
 
 @Composable
 fun ScoreExportDialog(app: Container, id: String, title: String, close: () -> Unit) =
-    ExportDialog(title, "保存为标准的 mxl 文件，可以在 MuseScore 里打开，也可以再导入本应用。", ScorePackage.MIME, true, close) { app.exportScore(id, it) }
+    ExportDialog(title, t("保存为标准的 mxl 文件，可以在 MuseScore 里打开，也可以再导入本应用。"), ScorePackage.MIME, true, close) { app.exportScore(id, it) }
 
 @Composable
 fun CourseExportDialog(app: Container, id: String, title: String, close: () -> Unit) =
-    ExportDialog(title, "课包里有讲解和全部曲谱。发给别人，或者放到另一台设备上，用本应用导入就能学。", CoursePack.MIME, false, close) { app.exportCourse(id) }
+    ExportDialog(title, t("课包里有讲解和全部曲谱。发给别人，或者放到另一台设备上，用本应用导入就能学。"), CoursePack.MIME, false, close) { app.exportCourse(id) }
 
 /** @param build 生成要导出的文件，参数是要不要写入推荐指法；在后台线程调用 */
 @Composable
@@ -54,12 +55,13 @@ private fun ExportDialog(title: String, note: String, mime: String, fingerOption
     var fingers by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf<ExportedScore?>(null) }
 
     fun run(block: suspend () -> Unit) {
-        busy = true; message = null
+        busy = true; message = null; failed = false
         scope.launch {
-            try { block() } catch (e: Exception) { android.util.Log.e("Export", title, e); message = "导出失败：${e.message ?: e.javaClass.simpleName}" }
+            try { block() } catch (e: Exception) { android.util.Log.e("Export", title, e); failed = true; message = t("导出失败：{0}", t(e.message ?: e.javaClass.simpleName)) }
             busy = false
         }
     }
@@ -69,31 +71,31 @@ private fun ExportDialog(title: String, note: String, mime: String, fingerOption
         val file = ready
         if (uri != null && file != null) run {
             withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(file.bytes) } }
-            message = "已保存"
+            message = t("已保存")
         }
     }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("导出“$title”") },
+        title = { Text(t("导出“{0}”", title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(note, color = Palette.Muted)
                 if (fingerOption) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("写入推荐指法")
-                        Text("之后会和原有标注一样显示。", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+                        Text(t("写入推荐指法"))
+                        Text(t("之后会和原有标注一样显示。"), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(fingers, { fingers = it }, enabled = !busy)
                 }
-                message?.let { Text(it, color = if (it.startsWith("已")) Palette.Ok else Palette.Bad) }
+                message?.let { Text(it, color = if (failed) Palette.Bad else Palette.Ok) }
             }
         },
         confirmButton = {
-            Button({ run { ready = build(); saver.launch(ready!!.fileName) } }, enabled = !busy) { Text("保存到文件") }
+            Button({ run { ready = build(); saver.launch(ready!!.fileName) } }, enabled = !busy) { Text(t("保存到文件")) }
         },
         dismissButton = {
-            TextButton(close) { Text("关闭") }
+            TextButton(close) { Text(t("关闭")) }
             OutlinedButton({
                 run {
                     val file = build()
@@ -105,7 +107,7 @@ private fun ExportDialog(title: String, note: String, mime: String, fingerOption
                     send.clipData = ClipData.newRawUri(file.fileName, uri)
                     context.startActivity(Intent.createChooser(send, null))
                 }
-            }, enabled = !busy) { Text("分享") }
+            }, enabled = !busy) { Text(t("分享")) }
         },
     )
 }

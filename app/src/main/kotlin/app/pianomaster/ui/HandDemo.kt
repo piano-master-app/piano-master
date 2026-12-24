@@ -50,6 +50,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import app.pianomaster.score.t
 
 /** 手势演示现在开不开：跟拍时默认关，其余默认开。 */
 fun Settings.handsOn(mode: PracticeMode) = if (mode == PracticeMode.TEMPO) handsInTempo else hands
@@ -73,7 +74,7 @@ fun HandDemo(app: Container, c: PracticeController, modifier: Modifier = Modifie
     var view by remember { mutableStateOf<HandView?>(null) }
     val measurer = rememberTextMeasurer(cacheSize = 8)
     LifecycleResumeEffect(view) { view?.onResume(); onPauseOrDispose { view?.onPause() } }
-    Box(modifier.clipToBounds().background(Color(0xFF303238)).semantics { contentDescription = "手势演示" }) {
+    Box(modifier.clipToBounds().background(Color(0xFF303238)).semantics { contentDescription = t("手势演示") }) {
         if (failed) return@Box
         if (pageSettled()) AndroidView({ HandView(it, c, { m -> marks = m }) { failed = true }.also { v -> v.angle = settings.handAngle; view = v } }, Modifier.fillMaxSize(), update = { it.angle = settings.handAngle })
         Canvas(Modifier.fillMaxSize()) {

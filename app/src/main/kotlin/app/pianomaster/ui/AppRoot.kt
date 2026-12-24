@@ -94,13 +94,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import app.pianomaster.score.t
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+private enum class Tab(val route: String, private val zh: String, val icon: ImageVector) {
     HOME("home", "首页", Icons.Rounded.Home),
     LESSONS("lessons", "课程", Icons.Rounded.School),
     LIBRARY("library", "曲库", Icons.Rounded.LibraryMusic),
     FREE("free", "自由弹奏", Icons.Rounded.Piano),
-    SETTINGS("settings", "设置", Icons.Rounded.Settings),
+    SETTINGS("settings", "设置", Icons.Rounded.Settings);
+
+    val label get() = t(zh)
 }
 
 /** 页面的四种类型，决定带不带导航栏、怎么切换。 */
@@ -153,22 +156,22 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
                 val name = fileName(context, uri)
                 try {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { s -> s.readNBytesCompat(ScoreImporter.MAX_BYTES + 1) }
-                        ?: throw ScoreFormatException("无法读取文件")
+                        ?: throw ScoreFormatException(t("无法读取文件"))
                     done.add(app.library.import(bytes, name))
                 } catch (e: ScoreFormatException) {
-                    failed.add("$name：${e.message}")
+                    failed.add(t("{0}：{1}", name, t(e.message.orEmpty())))
                 } catch (e: Exception) {
                     android.util.Log.e("Import", name, e)
-                    failed.add("$name：解析时出错（${e.javaClass.simpleName}）")
+                    failed.add(t("{0}：解析时出错（{1}）", name, e.javaClass.simpleName))
                 }
             }
             failures = failed
             val course = done.lastOrNull { it.isCourse }
             if (course != null) {
                 app.courses.selected.value = course.id
-                nav.toTab(Tab.LESSONS); snackbar.showSnackbar("已导入课包“${course.title}”，共 ${course.measures} 课")
+                nav.toTab(Tab.LESSONS); snackbar.showSnackbar(t("已导入课包“{0}”，共 {1} 课", t(course.title), course.measures))
             } else if (done.size == 1 && failed.isEmpty()) nav.navigate("piece/${done[0].id}")
-            else if (done.isNotEmpty()) { nav.toTab(Tab.LIBRARY); snackbar.showSnackbar("已导入 ${done.size} 首曲谱") }
+            else if (done.isNotEmpty()) { nav.toTab(Tab.LIBRARY); snackbar.showSnackbar(t("已导入 {0} 首曲谱", done.size)) }
         }
     }
 
@@ -182,7 +185,7 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
     LaunchedEffect(arrived, tab) {
         val item = arrived.firstNotNullOfOrNull { id -> app.library.items.value.firstOrNull { it.id == id } }
         if (item == null || tab == null || tab == Tab.LIBRARY) return@LaunchedEffect
-        if (snackbar.showSnackbar("“${item.title}”识别好了", "打开", withDismissAction = true) == SnackbarResult.ActionPerformed) nav.navigate("piece/${item.id}")
+        if (snackbar.showSnackbar(t("“{0}”识别好了", item.title), t("打开"), withDismissAction = true) == SnackbarResult.ActionPerformed) nav.navigate("piece/${item.id}")
         app.mac.finished.update { it - item.id }
     }
 
@@ -219,9 +222,9 @@ fun AppRoot(app: Container, incoming: Uri?, consumeIncoming: () -> Unit) {
     }
     if (failures.isNotEmpty()) AlertDialog(
         onDismissRequest = { failures = emptyList() },
-        title = { Text("有 ${failures.size} 个文件没能导入") },
+        title = { Text(t("有 {0} 个文件没能导入", failures.size)) },
         text = { Text(failures.joinToString("\n\n")) },
-        confirmButton = { TextButton({ failures = emptyList() }) { Text("知道了") } },
+        confirmButton = { TextButton({ failures = emptyList() }) { Text(t("知道了")) } },
     )
 }
 
@@ -367,7 +370,7 @@ private fun NavHostController.toTab(tab: Tab) {
 private fun fileName(context: Context, uri: Uri): String =
     runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment ?: "曲谱"
+    }.getOrNull() ?: uri.lastPathSegment ?: t("曲谱")
 
 private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()

@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -97,8 +98,9 @@ import app.pianomaster.score.RunResult
 import app.pianomaster.score.Score
 import app.pianomaster.score.Timeline
 import kotlinx.coroutines.delay
+import app.pianomaster.score.t
 
-enum class ScoreViewMode(val label: String) { STAFF("五线谱"), FALL("下落"), BOTH("两者") }
+enum class ScoreViewMode(private val zh: String) { STAFF("五线谱"), FALL("下落"), BOTH("两者"); val label get() = t(zh) }
 
 /** 自由练习：全部开关都在手边。 */
 @Composable
@@ -108,7 +110,7 @@ fun PracticeRoute(app: Container, id: String, back: () -> Unit) = WithPiece(app,
     DisposableEffect(c) {
         onDispose { app.progress.update { s -> s.copy(pieces = s.pieces + (id to (s.pieces[id] ?: PieceProgress()).copy(speed = c.speed))) } }
     }
-    PracticeScreen(app, c, p.title, back)
+    PracticeScreen(app, c, p.title, p.composer, back)
 }
 
 @Composable
@@ -149,7 +151,7 @@ fun ScorePane(app: Container, c: PracticeController, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun PracticeScreen(app: Container, c: PracticeController, title: String, back: () -> Unit) {
+private fun PracticeScreen(app: Container, c: PracticeController, title: String, composer: String, back: () -> Unit) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     var view by rememberSaveable { mutableStateOf(ScoreViewMode.STAFF) }
     var picking by remember { mutableStateOf(false) }
@@ -177,11 +179,11 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
         val hands = canShowHands() && !short && settings.handsOn(c.mode)
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (short) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+                IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("返回")) }
                 // 平板顶部正中是系统的窗口控制条，会截走触摸，所以宽屏时中间不放任何按钮
                 Column(if (wide) Modifier.widthIn(max = 220.dp) else Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!short && c.score.composer.isNotEmpty()) Text(c.score.composer.lines().first(), style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1)
+                    if (!short && composer.isNotEmpty()) Text(composer.lines().first(), style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1)
                 }
                 if (wide) Spacer(Modifier.width(16.dp))
                 Segments(PracticeMode.entries, c.mode, ::modeName) { c.changeMode(it) }
@@ -207,7 +209,7 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
                     if (view == ScoreViewMode.FALL || (view == ScoreViewMode.BOTH && !hands)) NoteFall(c, layout, Modifier.weight(if (view == ScoreViewMode.BOTH) 0.8f else 1f).fillMaxWidth(), settings.fingers != FingerMode.OFF)
                 }
                 Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (picking) Banner(if (pickStart == null) "点选循环的第一个小节" else "再点选最后一个小节", Modifier) { endPick() }
+                    if (picking) Banner(if (pickStart == null) t("点选循环的第一个小节") else t("再点选最后一个小节"), Modifier) { endPick() }
                     else if (c.loop != null) LoopBanner(c, Modifier)
                     else if (tip && c.result == null) Surface(Modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Night.copy(alpha = 0.94f), Color.White) { Text(modeTip(c.mode), Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
                     if (view == ScoreViewMode.FALL) FeedbackLabel(c, Modifier.padding(top = 72.dp))
@@ -220,17 +222,17 @@ private fun PracticeScreen(app: Container, c: PracticeController, title: String,
     }
 }
 
-fun modeName(m: PracticeMode) = when (m) { PracticeMode.LISTEN -> "试听"; PracticeMode.WAIT -> "等待"; PracticeMode.TEMPO -> "跟拍" }
+fun modeName(m: PracticeMode) = when (m) { PracticeMode.LISTEN -> t("试听"); PracticeMode.WAIT -> t("等待"); PracticeMode.TEMPO -> t("跟拍") }
 
 private fun modeTip(m: PracticeMode) = when (m) {
-    PracticeMode.LISTEN -> "试听：应用弹给你听"
-    PracticeMode.WAIT -> "等待：弹对了才往下走，不计时间"
-    PracticeMode.TEMPO -> "跟拍：节拍不停，按准确度和时机评分"
+    PracticeMode.LISTEN -> t("试听：应用弹给你听")
+    PracticeMode.WAIT -> t("等待：弹对了才往下走，不计时间")
+    PracticeMode.TEMPO -> t("跟拍：节拍不停，按准确度和时机评分")
 }
 
-/** 分段选择。每段按文字宽度排，不像系统组件那样强制等宽而截断文字。 */
+/** 分段选择。每段按文字宽度排，不像系统组件那样强制等宽而截断文字。[shrink]：放不下时折成两行，不能放在横向滚动的地方。 */
 @Composable
-fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Surface(
+fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, shrink: Boolean = false, onSelect: (T) -> Unit) = Surface(
     Modifier.selectableGroup(), shape = CircleShape, color = Palette.Card, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
 ) {
     Row(Modifier.height(48.dp)) {
@@ -238,10 +240,10 @@ fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
             val on = t == selected
             Box(
-                Modifier.fillMaxHeight().background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { if (!on) onSelect(t) }.padding(horizontal = 16.dp),
+                (if (shrink) Modifier.weight(1f, fill = false) else Modifier).fillMaxHeight().background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { if (!on) onSelect(t) }.padding(horizontal = 14.dp),
                 Alignment.Center,
-            ) { Text(label(t), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
+            ) { Text(label(t), maxLines = if (shrink) 2 else 1, softWrap = shrink, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
         }
     }
 }
@@ -249,7 +251,7 @@ fun <T> Segments(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
 @Composable
 private fun Banner(text: String, modifier: Modifier, cancel: () -> Unit) = Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.Night, Color.White, shadowElevation = 4.dp) {
     Row(Modifier.padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text); TextButton(cancel) { Text("取消", color = Palette.Amber) }
+        Text(text); TextButton(cancel) { Text(t("取消"), color = Palette.Amber) }
     }
 }
 
@@ -260,7 +262,7 @@ private fun LoopBanner(c: PracticeController, modifier: Modifier) {
     val b = c.score.measures[l.last].number
     Surface(modifier.padding(10.dp), RoundedCornerShape(24.dp), Palette.AmberSoft, Palette.Ink, shadowElevation = 2.dp) {
         Text(
-            "循环第 $a–$b 小节" + (if (c.loopCount > 0) " · 已完成 ${c.loopCount} 遍" else "") + (c.lastLoop?.takeIf { it.expected > 0 }?.let { " · 上一遍 ${it.percent}%" } ?: ""),
+            t("循环第 {0}–{1} 小节", a, b) + (if (c.loopCount > 0) t(" · 已完成 {0} 遍", c.loopCount) else "") + (c.lastLoop?.takeIf { it.expected > 0 }?.let { t(" · 上一遍 {0}%", it.percent) } ?: ""),
             Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -270,11 +272,11 @@ private fun LoopBanner(c: PracticeController, modifier: Modifier) {
 private fun FeedbackLabel(c: PracticeController, modifier: Modifier) {
     if (c.mode != PracticeMode.TEMPO || !c.playing) return
     val (text, color) = when (c.feedback) {
-        Judgement.PERFECT -> "准时" to Palette.Ok
-        Judgement.GOOD -> "良好" to Palette.Ok
-        Judgement.EARLY -> "偏早" to Palette.Amber
-        Judgement.LATE -> "偏晚" to Palette.Amber
-        Judgement.MISSED -> "漏弹" to Palette.Bad
+        Judgement.PERFECT -> t("准时") to Palette.Ok
+        Judgement.GOOD -> t("良好") to Palette.Ok
+        Judgement.EARLY -> t("偏早") to Palette.Amber
+        Judgement.LATE -> t("偏晚") to Palette.Amber
+        Judgement.MISSED -> t("漏弹") to Palette.Bad
         null -> return
     }
     Surface(modifier, RoundedCornerShape(16.dp), color, if (Palette.dark) Fixed.Ink else Color.White) { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontWeight = FontWeight.Bold) }
@@ -288,29 +290,29 @@ private fun Controls(app: Container, c: PracticeController, picking: Boolean, on
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton({ c.restart() }) { Icon(Icons.Rounded.SkipPrevious, "从头开始") }
-        FilledIconButton({ c.toggle() }, Modifier.size(52.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) "暂停" else "播放", Modifier.size(30.dp)) }
+        IconButton({ c.restart() }) { Icon(Icons.Rounded.SkipPrevious, t("从头开始")) }
+        FilledIconButton({ c.toggle() }, Modifier.size(52.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) t("暂停") else t("播放"), Modifier.size(30.dp)) }
         Row(Modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ c.changeSpeed(c.speed - 0.05) }) { Icon(Icons.Rounded.Remove, "减慢") }
-            Text("${Math.round(c.speed * 100)}%", Modifier.width(52.dp).minimumInteractiveComponentSize().clickable(onClickLabel = "恢复原速") { c.changeSpeed(1.0) }, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
-            IconButton({ c.changeSpeed(c.speed + 0.05) }) { Icon(Icons.Rounded.Add, "加快") }
+            IconButton({ c.changeSpeed(c.speed - 0.05) }) { Icon(Icons.Rounded.Remove, t("减慢")) }
+            Text("${Math.round(c.speed * 100)}%", Modifier.width(52.dp).minimumInteractiveComponentSize().clickable(onClickLabel = t("恢复原速")) { c.changeSpeed(1.0) }, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
+            IconButton({ c.changeSpeed(c.speed + 0.05) }) { Icon(Icons.Rounded.Add, t("加快")) }
         }
         if (c.usedHands.size == 2) Segments(listOf(setOf(Hand.LEFT), setOf(Hand.LEFT, Hand.RIGHT), setOf(Hand.RIGHT)), if (c.hands.size == 2) setOf(Hand.LEFT, Hand.RIGHT) else c.hands,
-            { if (it.size == 2) "双手" else if (Hand.LEFT in it) "左手" else "右手" }) { c.changeHands(it) }
-        Toggle(picking || c.loop != null, "循环", Icons.Rounded.Repeat, onLoop)
-        if (c.loop != null && c.mode == PracticeMode.TEMPO) Toggle(c.autoSpeedUp, "达标提速", Icons.Rounded.TrendingUp) { c.toggleAutoSpeedUp() }
-        Toggle(c.metronome, "节拍器", Icons.Rounded.Timer) { c.toggleMetronome() }
+            { if (it.size == 2) t("双手") else if (Hand.LEFT in it) t("左手") else t("右手") }) { c.changeHands(it) }
+        Toggle(picking || c.loop != null, t("循环"), Icons.Rounded.Repeat, onLoop)
+        if (c.loop != null && c.mode == PracticeMode.TEMPO) Toggle(c.autoSpeedUp, t("达标提速"), Icons.Rounded.TrendingUp) { c.toggleAutoSpeedUp() }
+        Toggle(c.metronome, t("节拍器"), Icons.Rounded.Timer) { c.toggleMetronome() }
         if (canShowHands() && !shortScreen()) s.handsOn(c.mode).let { on -> HandToggle(on) { app.settings.update { it.withHands(c.mode, !on) } } }
         Box {
-            Toggle(false, "显示", Icons.Rounded.Tune) { menu = true }
+            Toggle(false, t("显示"), Icons.Rounded.Tune) { menu = true }
             DropdownMenu(menu, { menu = false }) {
                 Column(Modifier.width(390.dp).padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Option("琴键提示", "等待方式下亮出该按的键") { Segments(HintMode.entries, s.hints, { it.label }) { v -> app.settings.update { it.copy(hints = v) }; c.changeHints(v) } }
-                    Option("推荐指法", null) { Segments(FingerMode.entries, s.fingers, { it.label }) { v -> app.settings.update { it.copy(fingers = v) } } }
-                    if (onScore) Option("音符旁标音名", null) { Switch(s.namesOnScore, { v -> app.settings.update { it.copy(namesOnScore = v) } }) }
-                    if (onScore) Option("曲谱大小", null) {
-                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale - 6).coerceAtLeast(30)) } }) { Icon(Icons.Rounded.ZoomOut, "缩小曲谱") }
-                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale + 6).coerceAtMost(100)) } }) { Icon(Icons.Rounded.ZoomIn, "放大曲谱") }
+                    Option(t("琴键提示"), t("等待方式下亮出该按的键")) { Segments(HintMode.entries, s.hints, { it.label }) { v -> app.settings.update { it.copy(hints = v) }; c.changeHints(v) } }
+                    Option(t("推荐指法"), null) { Segments(FingerMode.entries, s.fingers, { it.label }) { v -> app.settings.update { it.copy(fingers = v) } } }
+                    if (onScore) Option(t("音符旁标音名"), null) { Switch(s.namesOnScore, { v -> app.settings.update { it.copy(namesOnScore = v) } }) }
+                    if (onScore) Option(t("曲谱大小"), null) {
+                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale - 6).coerceAtLeast(30)) } }) { Icon(Icons.Rounded.ZoomOut, t("缩小曲谱")) }
+                        IconButton({ app.settings.update { it.copy(scoreScale = (it.scoreScale + 6).coerceAtMost(100)) } }) { Icon(Icons.Rounded.ZoomIn, t("放大曲谱")) }
                     }
                 }
             }
@@ -332,7 +334,7 @@ private fun Toggle(on: Boolean, label: String, icon: androidx.compose.ui.graphic
 /** 开关手势演示。 */
 @Composable
 fun HandToggle(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    FilterChip(on, onClick, { Text("手势") }, leadingIcon = { Icon(Icons.Rounded.PanTool, null, Modifier.size(18.dp)) }, modifier = modifier.minimumInteractiveComponentSize().height(40.dp))
+    FilterChip(on, onClick, { Text(t("手势")) }, leadingIcon = { Icon(Icons.Rounded.PanTool, null, Modifier.size(18.dp)) }, modifier = modifier.minimumInteractiveComponentSize().height(40.dp))
 
 @Composable
 fun Stars(n: Int, size: Int = 36) = Row {
@@ -350,37 +352,37 @@ private fun ResultCard(r: RunResult, c: PracticeController, modifier: Modifier, 
                 Stars(r.stars)
             }
             Text(buildList {
-                add("弹对 ${r.hit}/${r.expected}")
-                if (r.wrong > 0) add("错音 ${r.wrong}")
-                if (c.mode == PracticeMode.TEMPO) { add("准时 ${r.perfect}"); add("偏早 ${r.early}"); add("偏晚 ${r.late}") }
-                add("速度 ${Math.round(r.speed * 100)}%")
+                add(t("弹对 {0}/{1}", r.hit, r.expected))
+                if (r.wrong > 0) add(t("错音 {0}", r.wrong))
+                if (c.mode == PracticeMode.TEMPO) { add(t("准时 {0}", r.perfect)); add(t("偏早 {0}", r.early)); add(t("偏晚 {0}", r.late)) }
+                add(t("速度 {0}%", Math.round(r.speed * 100)))
             }.joinToString("　"), color = Palette.Muted)
             val next = remember(r) { NextStep.after(r, c.mode) { c.score.measures[it].number } }
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) { Text(next.advice, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontWeight = FontWeight.Medium) }
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) { Text(t(next.advice), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontWeight = FontWeight.Medium) }
             if (r.measures.size > 1) {
-                Text("各小节准确率，点一下可以单独练", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
+                Text(t("各小节准确率，点一下可以单独练"), style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
                 FlowRow(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     r.measures.forEach { m ->
                         val color = when { m.expected == 0 -> Palette.Line; m.accuracy >= 0.95 -> Palette.Ok; m.accuracy >= 0.8 -> Color(0xFF9CCB6B); m.accuracy >= 0.6 -> Palette.Amber; else -> Palette.Bad }
-                        val label = "第 ${m.number} 小节" + if (m.expected == 0) "，没有要弹的音" else "，准确率 ${Math.round(m.accuracy * 100)}%"
+                        val label = t("第 {0} 小节", m.number) + if (m.expected == 0) t("，没有要弹的音") else t("，准确率 {0}%", Math.round(m.accuracy * 100))
                         // 浅底用深字，深底用白字
                         val ink = Palette.dark || m.expected == 0 || m.accuracy >= 0.6 && m.accuracy < 0.95
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(color).clickable(onClickLabel = "单独练") { c.practiceWeakSpot(m.written..m.written) }.semantics { contentDescription = label }, Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(color).clickable(onClickLabel = t("单独练")) { c.practiceWeakSpot(m.written..m.written) }.semantics { contentDescription = label }, Alignment.Center) {
                             Text("${m.number}", color = if (m.expected == 0) Palette.Ink else if (ink) Fixed.Ink else Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(dismiss) { Text("关闭") }
-                OutlinedButton({ dismiss(); c.restart(); c.play() }) { Text("再来一遍") }
+                TextButton(dismiss) { Text(t("关闭")) }
+                OutlinedButton({ dismiss(); c.restart(); c.play() }) { Text(t("再来一遍")) }
                 when (next) {
-                    is NextStep.FixMeasures -> Button({ c.practiceWeakSpot(next.written) }) { Text("练这几小节") }
-                    is NextStep.SlowDown -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text(if (next.speed < r.speed) "放慢到 ${Math.round(next.speed * 100)}%" else "再试一次") }
-                    is NextStep.SpeedUp -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text("试试 ${Math.round(next.speed * 100)}%") }
-                    is NextStep.TryTempo -> Button({ dismiss(); c.changeMode(PracticeMode.TEMPO); c.changeSpeed(next.speed); c.play() }) { Text("跟拍 ${Math.round(next.speed * 100)}%") }
-                    is NextStep.BackToWait -> Button({ dismiss(); c.changeMode(PracticeMode.WAIT) }) { Text("回到等待方式") }
-                    is NextStep.NothingHeard -> LocalOpenConnect.current.let { open -> Button(open) { Text("检查连接") } }
+                    is NextStep.FixMeasures -> Button({ c.practiceWeakSpot(next.written) }) { Text(t("练这几小节")) }
+                    is NextStep.SlowDown -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text(if (next.speed < r.speed) t("放慢到 {0}%", Math.round(next.speed * 100)) else t("再试一次")) }
+                    is NextStep.SpeedUp -> Button({ dismiss(); c.restart(); c.changeSpeed(next.speed); c.play() }) { Text(t("试试 {0}%", Math.round(next.speed * 100))) }
+                    is NextStep.TryTempo -> Button({ dismiss(); c.changeMode(PracticeMode.TEMPO); c.changeSpeed(next.speed); c.play() }) { Text(t("跟拍 {0}%", Math.round(next.speed * 100))) }
+                    is NextStep.BackToWait -> Button({ dismiss(); c.changeMode(PracticeMode.WAIT) }) { Text(t("回到等待方式")) }
+                    is NextStep.NothingHeard -> LocalOpenConnect.current.let { open -> Button(open) { Text(t("检查连接")) } }
                     is NextStep.Done -> Unit
                 }
             }

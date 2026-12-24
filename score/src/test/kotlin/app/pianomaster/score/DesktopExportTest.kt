@@ -91,6 +91,7 @@ class DesktopExportTest {
         write("Resources/content/songs.json", pretty.encodeToString(JsonElement.serializer(), json(songs)) + "\n")
         File(out, "Resources/content/scores").listFiles { f -> f.extension == "musicxml" }?.forEach { it.delete() }
         for ((xml, name) in all.names) write("Resources/content/scores/$name.musicxml", xml)
+        for (l in Lang.all.keys - Lang.SOURCE) DesktopExportTest::class.java.getResource("/lang/content.$l.json")!!.let { write("Resources/lang/content.$l.json", it.readText()) }
         println("导出 ${units.size} 个单元、${Lessons.all.size} 课、${songs.size} 首曲目、${all.names.size} 份曲谱")
     }
 

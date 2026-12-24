@@ -53,12 +53,13 @@ import app.pianomaster.score.RunResult
 import app.pianomaster.score.Score
 import app.pianomaster.score.Timeline
 import app.pianomaster.score.content.PlayView
+import app.pianomaster.score.t
 
 /** 一步一步带着弹：课程和分步学习共用。界面上只有这一步要做的事，没有其他开关。 */
 @Composable
 fun GuidedPlay(
     app: Container, score: Score, timeline: Timeline, pieceId: String?, title: String, text: String, config: PracticeConfig, view: PlayView, hints: HintMode,
-    passPercent: Int, range: IntRange? = null, doneLabel: String = "继续", onRun: (RunResult?) -> Unit = {}, onDone: () -> Unit,
+    passPercent: Int, range: IntRange? = null, doneLabel: String = t("继续"), onRun: (RunResult?) -> Unit = {}, onDone: () -> Unit,
 ) {
     val short = shortScreen()
     // 矮屏放不下两样，留下初学者看得懂的色块
@@ -86,9 +87,9 @@ fun GuidedPlay(
                 Text(text, color = Palette.Muted)
             }
             if (c.mode != PracticeMode.WAIT) BeatDots(c)
-            if (touched && c.mode != PracticeMode.WAIT) FilledIconButton({ c.toggle() }, Modifier.padding(start = 12.dp).size(48.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) "暂停" else "播放") }
+            if (touched && c.mode != PracticeMode.WAIT) FilledIconButton({ c.toggle() }, Modifier.padding(start = 12.dp).size(48.dp)) { Icon(if (c.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (c.playing) t("暂停") else t("播放")) }
             if (canHands) HandToggle(hands, Modifier.padding(start = 12.dp)) { app.settings.update { it.withHands(c.mode, !hands) } }
-            TextButton(onDone, Modifier.padding(start = 8.dp)) { Text("跳过") }
+            TextButton(onDone, Modifier.padding(start = 8.dp)) { Text(t("跳过")) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
@@ -105,31 +106,31 @@ fun GuidedPlay(
                     val next = remember(r) { NextStep.after(r, c.mode) { score.measures[it].number } }
                     val silent = next is NextStep.NothingHeard
                     if (!silent) Stars(r.stars, if (short) 28 else 48)
-                    Text(if (silent) "没听到你弹琴" else "准确率 ${r.percent}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (ok) "过关了" else next.advice, color = if (ok) Palette.Ok else Palette.Ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 460.dp))
+                    Text(if (silent) t("没听到你弹琴") else t("准确率 {0}%", r.percent), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(if (ok) t("过关了") else t(next.advice), color = if (ok) Palette.Ok else Palette.Ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 460.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         fun again() { c.restart(); if (c.mode == PracticeMode.TEMPO) c.play() }
-                        if (ok) { OutlinedButton({ again() }) { Text("再来一遍") }; Button(onDone) { Text(doneLabel) } }
+                        if (ok) { OutlinedButton({ again() }) { Text(t("再来一遍")) }; Button(onDone) { Text(doneLabel) } }
                         else {
                             val connect = LocalOpenConnect.current
-                            if (silent) OutlinedButton(connect) { Text("检查连接") } else OutlinedButton(onDone) { Text("先往下学") }
+                            if (silent) OutlinedButton(connect) { Text(t("检查连接")) } else OutlinedButton(onDone) { Text(t("先往下学")) }
                             val slower = (next as? NextStep.SlowDown)?.speed
-                            if (next is NextStep.BackToWait) Button({ c.changeMode(PracticeMode.WAIT) }) { Text("先不计时间弹") }
-                            else Button({ if (slower != null) c.changeSpeed(slower); again() }) { Text(if (slower != null && slower < r.speed) "放慢到 ${Math.round(slower * 100)}% 再来" else "再来一遍") }
+                            if (next is NextStep.BackToWait) Button({ c.changeMode(PracticeMode.WAIT) }) { Text(t("先不计时间弹")) }
+                            else Button({ if (slower != null) c.changeSpeed(slower); again() }) { Text(if (slower != null && slower < r.speed) t("放慢到 {0}% 再来", Math.round(slower * 100)) else t("再来一遍")) }
                         }
                     }
                 }
                 heard && !c.playing -> Overlay {
-                    Text("听完了", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("心里能跟着哼出来，弹起来会容易很多。", color = Palette.Muted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedButton({ c.play() }) { Text("再听一遍") }; Button(onDone) { Text(doneLabel) } }
+                    Text(t("听完了"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(t("心里能跟着哼出来，弹起来会容易很多。"), color = Palette.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedButton({ c.play() }) { Text(t("再听一遍")) }; Button(onDone) { Text(doneLabel) } }
                 }
                 !touched && c.mode != PracticeMode.WAIT -> Overlay {
-                    FilledIconButton({ c.play() }, Modifier.size(if (short) 60.dp else 88.dp)) { Icon(Icons.Rounded.PlayArrow, "开始", Modifier.size(if (short) 36.dp else 52.dp)) }
-                    Text(if (c.mode == PracticeMode.LISTEN) "点一下开始听" else "手放好再点开始，会先数一小节预备拍", color = Palette.Ink, fontWeight = FontWeight.Medium)
+                    FilledIconButton({ c.play() }, Modifier.size(if (short) 60.dp else 88.dp)) { Icon(Icons.Rounded.PlayArrow, t("开始"), Modifier.size(if (short) 36.dp else 52.dp)) }
+                    Text(if (c.mode == PracticeMode.LISTEN) t("点一下开始听") else t("手放好再点开始，会先数一小节预备拍"), color = Palette.Ink, fontWeight = FontWeight.Medium)
                 }
                 !touched -> Surface(Modifier.align(if (view == PlayView.STAFF) Alignment.BottomCenter else Alignment.TopCenter).padding(12.dp), RoundedCornerShape(24.dp), if (view == PlayView.FALL) Color.White else Palette.Night, if (view == PlayView.FALL) Palette.Ink else Color.White) {
-                    Text("按下键盘上亮起的琴键，就开始了", Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                    Text(t("按下键盘上亮起的琴键，就开始了"), Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
                 }
             }
         }

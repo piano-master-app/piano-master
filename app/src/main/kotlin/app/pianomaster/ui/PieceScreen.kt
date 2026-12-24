@@ -60,6 +60,8 @@ import app.pianomaster.score.content.PlayView
 import app.pianomaster.score.content.Songs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.pianomaster.score.t
+import app.pianomaster.score.Lang
 
 class Piece(val id: String, val title: String, val composer: String, val difficulty: Int, val score: Score, val timeline: Timeline) {
     val path = LearningPath.of(score, timeline)
@@ -78,7 +80,7 @@ sealed interface PieceLoad {
 @Composable
 fun loadPiece(app: Container, id: String): PieceLoad {
     val item = remember(id) { app.library.items.value.firstOrNull { it.id == id } }
-    val source = remember(id) { listOf(id, item, if (item == null) app.courses.pack(id.substringBefore(':')) else null) }
+    val source = remember(id) { listOf(Lang.code, id, item, if (item == null) app.courses.pack(id.substringBefore(':')) else null) }
     val known = remember(id) { recent?.takeIf { it.first == source }?.second }
     return produceState(known?.let { PieceLoad.Done(it) } ?: PieceLoad.Busy, id) {
         if (known == null) value = readPiece(app, id, item).also { if (it is PieceLoad.Done) recent = source to it.piece }
@@ -94,21 +96,21 @@ private suspend fun readPiece(app: Container, id: String, item: LibraryItem?): P
                 item != null -> app.library.load(item)
                 builtin != null -> builtin.build()
                 course != null -> course
-                else -> return@withContext PieceLoad.Failed("找不到这首曲子")
+                else -> return@withContext PieceLoad.Failed(t("找不到这首曲子"))
             }
             score.engravingXml                                  // 提前在后台生成
             val t = Timeline.of(score)
-            PieceLoad.Done(Piece(id, item?.title ?: builtin?.title ?: score.title, item?.composer ?: builtin?.composer ?: score.composer, item?.difficulty ?: Difficulty.of(score, t).coerceAtMost(builtin?.let { it.difficulty * 2 } ?: 10), score, t))
+            PieceLoad.Done(Piece(id, item?.title ?: t(builtin?.title ?: score.title), item?.composer ?: t(builtin?.composer ?: score.composer), item?.difficulty ?: Difficulty.of(score, t).coerceAtMost(builtin?.let { it.difficulty * 2 } ?: 10), score, t))
         } catch (e: Exception) {
             android.util.Log.e("Piece", "打开失败", e)
-            PieceLoad.Failed(e.message ?: "打开失败")
+            PieceLoad.Failed(t(e.message ?: "打开失败"))
         }
     }
 
 @Composable
 fun WithPiece(app: Container, id: String, back: () -> Unit, content: @Composable (Piece) -> Unit) = when (val l = loadPiece(app, id)) {
     PieceLoad.Busy -> Center { CircularProgressIndicator() }
-    is PieceLoad.Failed -> Center { Text(l.message); Spacer(Modifier.height(12.dp)); Button(back) { Text("返回") } }
+    is PieceLoad.Failed -> Center { Text(l.message); Spacer(Modifier.height(12.dp)); Button(back) { Text(t("返回")) } }
     is PieceLoad.Done -> content(l.piece)
 }
 
@@ -118,7 +120,7 @@ private fun comfortable(app: Container): Int {
     return when { n < 8 -> 2; n < 16 -> 3; n < 23 -> 4; else -> 6 }
 }
 
-fun difficultyWord(d: Int) = when { d <= 2 -> "入门"; d <= 4 -> "初级"; d <= 6 -> "中级"; d <= 8 -> "较难"; else -> "高级" }
+fun difficultyWord(d: Int) = when { d <= 2 -> t("入门"); d <= 4 -> t("初级"); d <= 6 -> t("中级"); d <= 8 -> t("较难"); else -> t("高级") }
 
 /** 一首曲子的主页：分几段、学到哪了、下一步是什么。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -130,13 +132,13 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
     val next = p.path.next(done)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+            IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("返回")) }
             Column(Modifier.weight(1f)) {
                 Text(p.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val secs = (p.timeline.durationMs / 1000).toInt()
-                Text(listOf(p.composer.lines().first(), difficultyWord(p.difficulty), "${p.score.measures.size} 小节", "%d:%02d".format(secs / 60, secs % 60)).filter { it.isNotBlank() }.joinToString(" · "), color = Palette.Muted, maxLines = 1)
+                Text(listOf(p.composer.lines().first(), difficultyWord(p.difficulty), t("{0} 小节", p.score.measures.size), "%d:%02d".format(secs / 60, secs % 60)).filter { it.isNotBlank() }.joinToString(" · "), color = Palette.Muted, maxLines = 2)
             }
-            OutlinedButton(free) { Text("自由练习") }
+            OutlinedButton(free) { Text(t("自由练习")) }
             Spacer(Modifier.width(12.dp))
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,14 +146,14 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
                 Card(colors = CardDefaults.cardColors(containerColor = Palette.Night, contentColor = Color.White)) {
                     Row(Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (done.isEmpty()) "一段一段学会它" else if (next == null) "已经学会了" else "接着学", color = Color.White.copy(alpha = 0.75f))
-                            Text(next?.let { nameOf(p.path, it) } ?: "可以换原速以上，或者换一首", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            if (done.isEmpty() && p.difficulty > comfortable(app)) Text("对现在的你偏难。先学首页推荐的曲子会更轻松；想挑战它，就一段一段、单手慢慢来。", color = Palette.Amber, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                            Text(if (done.isEmpty()) t("一段一段学会它") else if (next == null) t("已经学会了") else t("接着学"), color = Color.White.copy(alpha = 0.75f))
+                            Text(next?.let { nameOf(p.path, it) } ?: t("可以换原速以上，或者换一首"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            if (done.isEmpty() && p.difficulty > comfortable(app)) Text(t("对现在的你偏难。先学首页推荐的曲子会更轻松；想挑战它，就一段一段、单手慢慢来。"), color = Palette.Amber, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                             Spacer(Modifier.height(10.dp))
                             LinearProgressIndicator({ p.path.progress(done) }, Modifier.fillMaxWidth(0.8f).height(8.dp), color = Palette.Amber, trackColor = Color.White.copy(alpha = 0.2f), gapSize = 0.dp, drawStopIndicator = {})
                         }
                         Button({ if (next != null) stage(next.id) else free() }, Modifier.height(52.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Palette.Amber, contentColor = Fixed.Ink)) {
-                            Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (done.isEmpty()) "开始学" else if (next == null) "再弹一遍" else "继续")
+                            Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (done.isEmpty()) t("开始学") else if (next == null) t("再弹一遍") else t("继续"))
                         }
                     }
                 }
@@ -161,19 +163,19 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val a = p.score.measures[s.measures.first].number; val b = p.score.measures[s.measures.last].number
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("第 ${s.index + 1} 段", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(t("第 {0} 段", s.index + 1), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(10.dp))
-                            Text(if (a == b) "第 $a 小节" else "第 $a–$b 小节", color = Palette.Muted)
+                            Text(if (a == b) t("第 {0} 小节", a) else t("第 {0}–{1} 小节", a, b), color = Palette.Muted)
                         }
                         val same = s.sameAs
-                        if (same != null) Text("和第 ${same + 1} 段一模一样，不用再学", color = Palette.Muted) else StageRow(s.stages, done, mine?.stages.orEmpty(), next, stage)
+                        if (same != null) Text(t("和第 {0} 段一模一样，不用再学", same + 1), color = Palette.Muted) else StageRow(s.stages, done, mine?.stages.orEmpty(), next, stage)
                     }
                 }
             }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("连起来弹整首", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(t("连起来弹整首"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         StageRow(p.path.whole, done, mine?.stages.orEmpty(), next, stage)
                     }
                 }
@@ -183,7 +185,7 @@ fun PieceScreen(app: Container, id: String, back: () -> Unit, stage: (String) ->
     }
 }
 
-private fun nameOf(path: LearningPath, s: Stage) = (path.sections.firstOrNull { s in it.stages }?.let { "第 ${it.index + 1} 段 · " } ?: "") + s.title
+private fun nameOf(path: LearningPath, s: Stage) = (path.sections.firstOrNull { s in it.stages }?.let { t("第 {0} 段 · {1}", it.index + 1, t(s.title)) } ?: t(s.title))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -195,8 +197,8 @@ private fun StageRow(stages: List<Stage>, done: Set<String>, best: Map<String, I
             Surface({ open(s.id) }, shape = MaterialTheme.shapes.small, color = if (ok) Palette.OkSoft else if (now) MaterialTheme.colorScheme.secondaryContainer else Palette.Background,
                 border = BorderStroke(if (now) 2.dp else 1.dp, if (now) Palette.Right else Palette.Line)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (ok) { Icon(Icons.Rounded.Check, "已完成", Modifier.size(18.dp), tint = Palette.Ok); Spacer(Modifier.width(6.dp)) }
-                    Text(s.title, fontWeight = if (now) FontWeight.Bold else FontWeight.Medium)
+                    if (ok) { Icon(Icons.Rounded.Check, t("已完成"), Modifier.size(18.dp), tint = Palette.Ok); Spacer(Modifier.width(6.dp)) }
+                    Text(t(s.title), fontWeight = if (now) FontWeight.Bold else FontWeight.Medium)
                     if (ok && s.passPercent > 0) Text("  ${best[s.id]}%", color = Palette.Muted, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -206,13 +208,13 @@ private fun StageRow(stages: List<Stage>, done: Set<String>, best: Map<String, I
 /** 分步学习里的一个台阶，过关后直接接到下一个。 */
 @Composable
 fun StagePlayer(app: Container, id: String, stageId: String, back: () -> Unit, open: (String) -> Unit) = WithPiece(app, id, back) { p ->
-    val stage = p.path.stages.firstOrNull { it.id == stageId } ?: return@WithPiece Center { Text("找不到这一步"); Button(back) { Text("返回") } }
+    val stage = p.path.stages.firstOrNull { it.id == stageId } ?: return@WithPiece Center { Text(t("找不到这一步")); Button(back) { Text(t("返回")) } }
     val all = p.path.stages
     val at = all.indexOf(stage)
     val following = all.getOrNull(at + 1)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+            IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("返回")) }
             Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.4f))
             LinearProgressIndicator({ at / all.size.toFloat() }, Modifier.weight(1f).height(8.dp), color = Palette.Ok, trackColor = Palette.Line, gapSize = 0.dp, drawStopIndicator = {})
             Text("${at + 1} / ${all.size}", Modifier.padding(horizontal = 14.dp), color = Palette.Muted)
@@ -223,10 +225,10 @@ fun StagePlayer(app: Container, id: String, stageId: String, back: () -> Unit, o
         // 还没学过五线谱的人，同时给出下落音符
         val reads = s.level != Level.ZERO || "staff-1" in app.progress.value.lessons
         GuidedPlay(
-            app, remember(stageId) { p.score.withInfo(p.title, p.composer) }, p.timeline, id, nameOf(p.path, stage), stage.kind.tip,
+            app, remember(stageId) { p.score.withInfo(p.title, p.composer) }, p.timeline, id, nameOf(p.path, stage), t(stage.kind.tip),
             PracticeConfig(stage.mode, stage.hands, stage.speed), if (reads) PlayView.STAFF else PlayView.BOTH, if (reads) s.hints else HintMode.ALWAYS, stage.passPercent,
             range = if (part == null) null else stage.measures,
-            doneLabel = following?.let { "下一步：${it.title}" } ?: "完成",
+            doneLabel = following?.let { t("下一步：{0}", t(it.title)) } ?: t("完成"),
             onRun = { r ->
                 if (r == null || r.percent >= stage.passPercent) {
                     app.progress.finishStage(id, stage.id, r?.percent ?: 100, p.path)

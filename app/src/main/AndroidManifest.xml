@@ -29,7 +29,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- 从文件管理器、网盘等直接用本应用打开曲谱。mscz 没有标准类型，多数应用会标成通用二进制。 -->
-            <intent-filter android:label="导入曲谱或课包">
+            <intent-filter android:label="@string/import_label">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
@@ -42,7 +42,7 @@
                 <data android:mimeType="audio/midi" />
                 <data android:mimeType="audio/x-midi" />
             </intent-filter>
-            <intent-filter android:label="导入曲谱或课包">
+            <intent-filter android:label="@string/import_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/octet-stream" />

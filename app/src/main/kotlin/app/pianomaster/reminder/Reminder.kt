@@ -18,6 +18,7 @@ import app.pianomaster.data.minutesOn
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import app.pianomaster.score.t
 
 /** 每日练习提醒。只用系统的不精确闹钟，不常驻后台；当天已经练够就不打扰。 */
 object Reminder {
@@ -44,12 +45,12 @@ object Reminder {
         val p = app.progress.value
         if (s.reminderAt == null || !allowed(c) || p.minutesOn(LocalDate.now()) >= s.dailyGoalMinutes) return
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "练习提醒", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, t("练习提醒"), NotificationManager.IMPORTANCE_DEFAULT))
         val streak = p.streak()
         val next = p.plan?.items?.firstOrNull { it.key !in p.plan.done }?.title
         nm.notify(1, NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (streak > 0) "已经连续练了 $streak 天，今天也弹一会儿？" else "今天弹几分钟琴？")
-            .setContentText(if (next != null) "接下来：$next" else "五分钟也算数")
+            .setContentTitle(if (streak > 0) t("已经连续练了 {0} 天，今天也弹一会儿？", streak) else t("今天弹几分钟琴？"))
+            .setContentText(if (next != null) t("接下来：{0}", t(next)) else t("五分钟也算数"))
             .setContentIntent(PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
     }
 }

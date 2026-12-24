@@ -20,6 +20,7 @@ import androidx.core.content.res.ResourcesCompat
 import app.pianomaster.R
 import app.pianomaster.score.guessTpc
 import app.pianomaster.score.spell
+import app.pianomaster.score.t
 
 /** 课程和识谱练习用的小五线谱，只画几个音。56 以上用高音谱号，否则用低音谱号。 */
 @Composable
@@ -29,7 +30,7 @@ fun StaffView(
     val context = LocalContext.current
     val font = remember { ResourcesCompat.getFont(context, R.font.bravura) }
     val measurer = rememberTextMeasurer()
-    Canvas(modifier.semantics { contentDescription = "五线谱" }) {
+    Canvas(modifier.semantics { contentDescription = t("五线谱") }) {
         val high = treble ?: (midis.isEmpty() || midis.average() > 56)
         val space = size.height / 13f
         val bottom = size.height / 2 + space * 2                       // 最下面一条线

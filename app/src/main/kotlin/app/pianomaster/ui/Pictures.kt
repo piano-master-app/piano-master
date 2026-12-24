@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import app.pianomaster.R
 import app.pianomaster.score.content.Picture
+import app.pianomaster.score.t
 
 private val Skin = Color(0xFFF4E2CE)
 private val Ink = Fixed.Ink
@@ -50,15 +51,15 @@ fun LessonPicture(p: Picture, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val font = remember { ResourcesCompat.getFont(context, R.font.bravura) }
     val label = when (p) {
-        Picture.POSTURE -> "坐姿示意图"; Picture.HAND_SHAPE -> "手型示意图"; Picture.RIGHT_FINGERS -> "右手手指编号"; Picture.LEFT_FINGERS -> "左手手指编号"
-        Picture.BOTH_HANDS -> "双手手指编号"; Picture.GRAND_STAFF -> "大谱表"; else -> "音符时值图"
+        Picture.POSTURE -> t("坐姿示意图"); Picture.HAND_SHAPE -> t("手型示意图"); Picture.RIGHT_FINGERS -> t("右手手指编号"); Picture.LEFT_FINGERS -> t("左手手指编号")
+        Picture.BOTH_HANDS -> t("双手手指编号"); Picture.GRAND_STAFF -> t("大谱表"); else -> t("音符时值图")
     }
     if (p == Picture.GRAND_STAFF) {
         // 五线谱跟随主题，底色也跟随
         Column(modifier.clip(MaterialTheme.shapes.large).background(Palette.Card).padding(20.dp).semantics { contentDescription = label }) {
-            Text("右手", color = Palette.Right, fontWeight = FontWeight.Bold)
+            Text(t("右手"), color = Palette.Right, fontWeight = FontWeight.Bold)
             StaffView(listOf(60, 64, 67), Modifier.fillMaxWidth().height(150.dp), treble = true)
-            Text("左手", color = Palette.Left, fontWeight = FontWeight.Bold)
+            Text(t("左手"), color = Palette.Left, fontWeight = FontWeight.Bold)
             StaffView(listOf(48, 52, 55), Modifier.fillMaxWidth().height(150.dp), treble = false)
         }
         return
@@ -113,7 +114,7 @@ private fun DrawScope.hand(r: Rect, left: Boolean, m: TextMeasurer) {
     drawPath(palm, Skin)
     val color = if (left) Fixed.Left else Fixed.Right
     fingers.forEachIndexed { i, (_, b, _) -> drawCircle(color, u * .058f, b); label(m, "${i + 1}", b, Color.White, true, sp = 18) }
-    label(m, if (left) "左手" else "右手", at(.545f, .74f), Ink, true, sp = 18)
+    label(m, if (left) t("左手") else t("右手"), at(.545f, .74f), Ink, true, sp = 18)
 }
 
 /** 侧面看手型：手指弯曲，手心像握着球，手腕放平。 */
@@ -134,10 +135,10 @@ private fun DrawScope.handShape(r: Rect, m: TextMeasurer) {
     }
     val dash = PathEffect.dashPathEffect(floatArrayOf(u * .025f, u * .02f))
     drawCircle(Fixed.Amber, u * .115f, at(.435f, .575f), style = Stroke(u * .012f, pathEffect = dash))
-    label(m, "球", at(.435f, .575f), Color(0xFF8A5A12), true)
+    label(m, t("球"), at(.435f, .575f), Color(0xFF8A5A12), true)
     drawLine(Fixed.Ok, at(.62f, .345f), at(.97f, .345f), u * .012f, pathEffect = dash)
-    label(m, "手腕放平", at(.80f, .27f), Fixed.Ok, true)
-    label(m, "指尖触键", at(.14f, .68f), Fixed.Right, true)
+    label(m, t("手腕放平"), at(.80f, .27f), Fixed.Ok, true)
+    label(m, t("指尖触键"), at(.14f, .68f), Fixed.Right, true)
 }
 
 /** 侧面看坐姿。 */
@@ -164,18 +165,18 @@ private fun DrawScope.posture(r: Rect, m: TextMeasurer) {
     limb(cloth.copy(red = .26f, green = .37f, blue = .62f), .058f, listOf(at(.63f, .33f), at(.585f, .515f))); limb(Skin, .042f, listOf(at(.585f, .515f), at(.33f, .505f)))
     val dash = PathEffect.dashPathEffect(floatArrayOf(u * .022f, u * .018f))
     drawLine(Fixed.Ok, at(.20f, .515f), at(.93f, .515f), u * .008f, pathEffect = dash)
-    label(m, "手肘和琴键同高", at(.86f, .465f), Fixed.Ok, true)
-    label(m, "背挺直", at(.79f, .33f), Fixed.Right, true)
-    label(m, "只坐前半部分", at(.91f, .69f), Fixed.Right, true)
-    label(m, "双脚平放", at(.30f, .87f), Fixed.Right, true)
+    label(m, t("手肘和琴键同高"), at(.86f, .465f), Fixed.Ok, true)
+    label(m, t("背挺直"), at(.79f, .33f), Fixed.Right, true)
+    label(m, t("只坐前半部分"), at(.91f, .69f), Fixed.Right, true)
+    label(m, t("双脚平放"), at(.30f, .87f), Fixed.Right, true)
 }
 
 /** 时值：左边音符，右边用色块表示占几拍。 */
 private fun DrawScope.values(p: Picture, m: TextMeasurer, font: android.graphics.Typeface?) {
     val rows: List<Triple<String, String, Float>> = when (p) {
-        Picture.EIGHTHS -> listOf(Triple("\uE1D5", "四分音符", 1f), Triple("\uE1D7", "八分音符", .5f), Triple("\uE1D7", "", .5f))
-        Picture.DOTTED -> listOf(Triple("\uE1D5\u2009\uE1E7", "附点四分音符", 1.5f), Triple("\uE1D7", "八分音符", .5f))
-        else -> listOf(Triple("\uE1D5", "四分音符", 1f), Triple("\uE1D3", "二分音符", 2f), Triple("\uE1D2", "全音符", 4f))
+        Picture.EIGHTHS -> listOf(Triple("\uE1D5", t("四分音符"), 1f), Triple("\uE1D7", t("八分音符"), .5f), Triple("\uE1D7", "", .5f))
+        Picture.DOTTED -> listOf(Triple("\uE1D5\u2009\uE1E7", t("附点四分音符"), 1.5f), Triple("\uE1D7", t("八分音符"), .5f))
+        else -> listOf(Triple("\uE1D5", t("四分音符"), 1f), Triple("\uE1D3", t("二分音符"), 2f), Triple("\uE1D2", t("全音符"), 4f))
     }
     val beats = if (p == Picture.NOTE_VALUES) 4 else 2
     // 行高有上限，行数少时不会把音符放得过大
@@ -184,8 +185,8 @@ private fun DrawScope.values(p: Picture, m: TextMeasurer, font: android.graphics
     val x0 = size.width * .42f
     val unit = (size.width * .55f) / beats
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font; textSize = h * .85f; color = Ink.toArgb() }
-    for (b in 0 until beats) label(m, listOf("一", "二", "三", "四")[b], Offset(x0 + unit * (b + if (beats == 2) .25f else .5f), top + h * .35f), Ink, true)
-    if (beats == 2) for (b in 0 until 2) label(m, "和", Offset(x0 + unit * (b + .75f), top + h * .35f), Fixed.Muted, true)
+    for (b in 0 until beats) label(m, listOf(t("一‖数拍子"), t("二‖数拍子"), t("三‖数拍子"), t("四‖数拍子"))[b], Offset(x0 + unit * (b + if (beats == 2) .25f else .5f), top + h * .35f), Ink, true)
+    if (beats == 2) for (b in 0 until 2) label(m, t("和‖数拍子"), Offset(x0 + unit * (b + .75f), top + h * .35f), Fixed.Muted, true)
     var start = 0f
     rows.forEachIndexed { i, (g, name, len) ->
         val y = top + h * (i + 1.25f)

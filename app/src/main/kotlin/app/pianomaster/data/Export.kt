@@ -9,6 +9,7 @@ import app.pianomaster.score.ScorePackage
 import app.pianomaster.score.Timeline
 import app.pianomaster.score.content.Songs
 import java.time.Instant
+import app.pianomaster.score.t
 
 class ExportedScore(val fileName: String, val bytes: ByteArray)
 
@@ -49,5 +50,5 @@ private fun kindOf(file: String) = when (file.substringAfterLast('.').lowercase(
     else -> "musicxml"
 }
 
-private fun fileName(title: String) = safeName(title, "曲谱") + "." + ScorePackage.EXTENSION
+private fun fileName(title: String) = safeName(title, t("曲谱")) + "." + ScorePackage.EXTENSION
 internal fun safeName(title: String, empty: String) = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).ifEmpty { empty }

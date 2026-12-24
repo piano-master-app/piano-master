@@ -64,6 +64,7 @@ import app.pianomaster.score.content.BuiltinCourse
 import app.pianomaster.score.content.Lesson
 import app.pianomaster.score.content.LessonUnit
 import app.pianomaster.score.content.Lessons
+import app.pianomaster.score.t
 
 /** 课程页要显示的一门课：内置的入门课程或一个课包。 */
 private class Shown(val id: String, val title: String, val about: String, val units: List<LessonUnit>, val next: String?) { val lessons = units.flatMap { it.lessons } }
@@ -80,8 +81,8 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, import: () -> Unit, ed
 
     // 有基础的人从自己的起点往后学，前面的课随时可以回来看
     val next = (Lessons.all.dropWhile { it.id != first }.firstOrNull { it.id !in progress.lessons } ?: Lessons.all.firstOrNull { it.id !in progress.lessons })?.id
-    val all = listOf(Shown(BuiltinCourse.ID, BuiltinCourse.TITLE, "已经会的可以点右边的圆圈跳过。", Lessons.units, next)) + packs.orEmpty().map { p ->
-        Shown(p.id, p.title, listOf(p.info.about, p.info.author.takeIf { it.isNotBlank() }?.let { "作者：$it" }, p.info.credits).filterNot { it.isNullOrBlank() }.joinToString("\n"), p.units, app.courses.upNext(progress, p)?.id)
+    val all = listOf(Shown(BuiltinCourse.ID, t(BuiltinCourse.TITLE), t("已经会的可以点右边的圆圈跳过。"), Lessons.units, next)) + packs.orEmpty().map { p ->
+        Shown(p.id, t(p.title), listOf(t(p.info.about), p.info.author.takeIf { it.isNotBlank() }?.let { t("作者：{0}", t(it)) }, t(p.info.credits)).filterNot { it.isNullOrBlank() }.joinToString("\n"), p.units, app.courses.upNext(progress, p)?.id)
     }
     val course = all.firstOrNull { it.id == selected } ?: all[0]
     fun learned(s: Shown) = s.lessons.count { it.id in progress.lessons }
@@ -90,11 +91,11 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, import: () -> Unit, ed
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-                Text("课程", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.headlineMedium)
+                Text(t("课程"), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.headlineMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tool("识谱练习", Icons.Rounded.Visibility, reading)
-                    Tool("导入课包", Icons.Rounded.FileOpen, import)
-                    Tool("做课包", Icons.Rounded.Add) { edit("") }
+                    Tool(t("识谱练习"), Icons.Rounded.Visibility, reading)
+                    Tool(t("导入课包"), Icons.Rounded.FileOpen, import)
+                    Tool(t("做课包"), Icons.Rounded.Add) { edit("") }
                 }
             }
         }
@@ -107,15 +108,15 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, import: () -> Unit, ed
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(course.title, style = MaterialTheme.typography.titleLarge)
-                    Text("学会 ${learned(course)} / ${course.lessons.size} 课" + if (course.id == BuiltinCourse.ID) "。${course.about}" else "", color = Palette.Muted)
+                    Text(t("学会 {0} / {1} 课", learned(course), course.lessons.size) .let { if (course.id == BuiltinCourse.ID) t("{0}。{1}", it, course.about) else it }, color = Palette.Muted)
                     if (course.id != BuiltinCourse.ID && course.about.isNotEmpty()) Text(course.about, color = Palette.Muted)
-                    if (all.size == 1) Text("还可以导入别人做好的课包，或者从曲库挑几首曲子、写上讲解，自己做一个。", color = Palette.Muted)
+                    if (all.size == 1) Text(t("还可以导入别人做好的课包，或者从曲库挑几首曲子、写上讲解，自己做一个。"), color = Palette.Muted)
                 }
                 CourseMenu(course.id != BuiltinCourse.ID, { exporting = course }, { edit(course.id) }) { deleting = course }
             }
         }
         course.units.forEachIndexed { i, u ->
-            if (u.title.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Text("${i + 1}. ${u.title}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }
+            if (u.title.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Text("${i + 1}. ${t(u.title)}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }
             items(u.lessons, key = { it.id }) { l -> LessonCard(l, l.id in progress.lessons, l.id == course.next, { open(l.id) }) { app.progress.skipLesson(l.id, it) } }
         }
     }
@@ -123,10 +124,10 @@ fun LessonsScreen(app: Container, open: (String) -> Unit, import: () -> Unit, ed
     exporting?.let { c -> CourseExportDialog(app, c.id, c.title) { exporting = null } }
     deleting?.let { c ->
         val paired = app.mac.data.collectAsStateWithLifecycle().value.mac != null
-        AlertDialog({ deleting = null }, title = { Text("删除课包“${c.title}”？") },
-            text = { Text((if (paired) "已配对的 Mac 上也会一起删除。" else "") + "学习进度会保留，以后重新导入同一个课包，可以接着学。") },
-            confirmButton = { TextButton({ app.library.remove(c.id); app.courses.selected.value = BuiltinCourse.ID; deleting = null }) { Text("删除", color = Palette.Bad) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
+        AlertDialog({ deleting = null }, title = { Text(t("删除课包“{0}”？", c.title)) },
+            text = { Text((if (paired) t("已配对的 Mac 上也会一起删除。") else "") + t("学习进度会保留，以后重新导入同一个课包，可以接着学。")) },
+            confirmButton = { TextButton({ app.library.remove(c.id); app.courses.selected.value = BuiltinCourse.ID; deleting = null }) { Text(t("删除"), color = Palette.Bad) } },
+            dismissButton = { TextButton({ deleting = null }) { Text(t("取消")) } })
     }
 }
 
@@ -140,7 +141,7 @@ private fun CourseCard(title: String, done: Int, total: Int, on: Boolean, pick: 
 ) {
     Column(Modifier.padding(14.dp)) {
         Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("$done / $total 课", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+        Text(t("{0} / {1} 课", done, total), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
         LinearProgressIndicator({ if (total == 0) 0f else done / total.toFloat() }, Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp), color = Palette.Ok, trackColor = Palette.Line, gapSize = 0.dp, drawStopIndicator = {})
     }
 }
@@ -148,12 +149,12 @@ private fun CourseCard(title: String, done: Int, total: Int, on: Boolean, pick: 
 @Composable
 private fun CourseMenu(mine: Boolean, export: () -> Unit, edit: () -> Unit, delete: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
-    IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "课包操作", tint = Palette.Muted) }
+    IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, t("课包操作"), tint = Palette.Muted) }
     DropdownMenu(open, { open = false }) {
-        DropdownMenuItem({ Text("导出课包") }, { open = false; export() })
+        DropdownMenuItem({ Text(t("导出课包")) }, { open = false; export() })
         if (mine) {
-            DropdownMenuItem({ Text("编辑") }, { open = false; edit() })
-            DropdownMenuItem({ Text("删除", color = Palette.Bad) }, { open = false; delete() })
+            DropdownMenuItem({ Text(t("编辑")) }, { open = false; edit() })
+            DropdownMenuItem({ Text(t("删除"), color = Palette.Bad) }, { open = false; delete() })
         }
     }
 }
@@ -165,11 +166,11 @@ private fun LessonCard(l: Lesson, done: Boolean, current: Boolean, open: () -> U
             Icon(if (current) Icons.Rounded.PlayCircle else Icons.Rounded.School, null, Modifier.size(28.dp), tint = if (current) Palette.Amber else if (done) Palette.Ok else Palette.Faint)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(l.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (l.goal.isNotBlank()) Text(l.goal, style = MaterialTheme.typography.bodySmall, color = if (current) Color.White.copy(alpha = 0.75f) else Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t(l.title), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (l.goal.isNotBlank()) Text(t(l.goal), style = MaterialTheme.typography.bodySmall, color = if (current) Color.White.copy(alpha = 0.75f) else Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton({ skip(!done) }) {
-                Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (done) "取消已会" else "标为已会", tint = if (done) Palette.Ok else if (current) Color.White.copy(alpha = 0.6f) else Palette.Faint)
+                Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (done) t("取消已会") else t("标为已会"), tint = if (done) Palette.Ok else if (current) Color.White.copy(alpha = 0.6f) else Palette.Faint)
             }
         }
     }

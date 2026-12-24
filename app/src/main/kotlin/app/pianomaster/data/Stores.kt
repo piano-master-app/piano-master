@@ -9,6 +9,7 @@ import android.util.Log
 import app.pianomaster.score.DailyPlan
 import app.pianomaster.score.Difficulty
 import app.pianomaster.score.Learned
+import app.pianomaster.score.Lang
 import app.pianomaster.score.LearningPath
 import app.pianomaster.score.Level
 import app.pianomaster.score.Naming
@@ -38,6 +39,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
+import app.pianomaster.score.t
 
 /** 一个 JSON 文件对应一份状态，写入是原子的，中途断电不会损坏。 */
 class JsonStore<T>(file: File, private val serializer: KSerializer<T>, default: T, private val scope: CoroutineScope) {
@@ -71,18 +73,21 @@ class JsonStore<T>(file: File, private val serializer: KSerializer<T>, default: 
 }
 
 /** 推荐指法显示多少。曲谱原有的标注始终显示。 */
-enum class FingerMode(val label: String) { OFF("关闭"), KEY("关键处"), ALL("全部") }
+enum class FingerMode(private val zh: String) { OFF("关闭‖选项"), KEY("关键处"), ALL("全部"); val label get() = t(zh) }
 
-enum class Instrument(val label: String, val note: String) {
+enum class Instrument(private val zh: String, private val zhNote: String) {
     DIGITAL("电钢琴", "自己会出声，用 USB 线连接"),
     CONTROLLER("MIDI 键盘", "自己没有声音，由平板发声"),
-    NONE("还没有琴", "先用屏幕上的键盘"),
+    NONE("还没有琴", "先用屏幕上的键盘");
+
+    val label get() = t(zh)
+    val note get() = t(zhNote)
 }
 
 /** 深浅色。只属于这台设备，不同步。 */
-enum class ThemeMode(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
+enum class ThemeMode(private val zh: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色"); val label get() = t(zh) }
 
-enum class HintMode(val label: String) { ALWAYS("一直"), STUCK("卡住时"), OFF("关闭") }
+enum class HintMode(private val zh: String) { ALWAYS("一直"), STUCK("卡住时"), OFF("关闭‖选项"); val label get() = t(zh) }
 
 @Serializable
 data class Settings(
@@ -94,6 +99,8 @@ data class Settings(
     val clickVolume: Float = 0.6f,
     val scoreScale: Int = 55,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** 界面语言，见 [app.pianomaster.score.Lang]；null 是跟随系统。只属于这台设备。 */
+    val language: String? = null,
     /** 手势演示：试听和慢练时、跟拍时显不显示，从哪个角度看。只属于这台设备。 */
     val hands: Boolean = true,
     val handsInTempo: Boolean = false,
@@ -227,7 +234,7 @@ fun JsonStore<Progress>.finishStage(piece: String, stage: String, percent: Int, 
     val stages = old.stages + (stage to maxOf(old.stages[stage] ?: 0, percent))
     val next = path.next(stages.keys)
     p.copy(pieces = p.pieces + (piece to old.copy(
-        stages = stages, nextStage = next?.let { n -> (path.sections.firstOrNull { s -> n in s.stages }?.let { "第 ${it.index + 1} 段 · " } ?: "") + n.title }.orEmpty(),
+        stages = stages, nextStage = next?.let { n -> (path.sections.firstOrNull { s -> n in s.stages }?.let { "第 ${it.index + 1} 段 · " } ?: "") + n.title }.orEmpty(),      // 会同步给别的设备，存原文
         learnedAll = next == null, lastPlayedAt = System.currentTimeMillis(),
     )))
 }
@@ -293,12 +300,13 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
     /** 存入课包。编号相同就是更新，学习进度保留。 */
     fun putCourse(p: CoursePack, bytes: ByteArray = p.write()): LibraryItem {
-        if (p.id == BuiltinCourse.ID) throw ScoreFormatException("这就是应用自带的入门课程，不用再导入")
+        if (p.id == BuiltinCourse.ID) throw ScoreFormatException(t("这就是应用自带的入门课程，不用再导入"))
         val old = items.value.firstOrNull { it.id == p.id }
-        if (old != null && !old.isCourse) throw ScoreFormatException("课包的编号和一份曲谱重复了")
+        if (old != null && !old.isCourse) throw ScoreFormatException(t("课包的编号和一份曲谱重复了"))
         val item = saveCourse(p, bytes, maxOf(stamp(old?.updatedAt ?: 0), (gone.value[p.id] ?: 0) + 1)).let { if (old == null) it else it.copy(addedAt = old.addedAt) }
         store.update { l -> if (l.any { it.id == item.id }) l.map { if (it.id == item.id) item else it } else l + item }
         if (item.id in gone.value) gone.update { it - item.id }
+        Lang.learn(p.id, p.info.translations)      // 课程页稍后才读到新课包，导入后的提示先用上译文
         return item
     }
 
@@ -312,14 +320,14 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     private fun write(file: String, bytes: ByteArray) {
         val fresh = File(dir, "$file.new")
         fresh.outputStream().use { it.write(bytes); it.fd.sync() }
-        if (!fresh.renameTo(File(dir, file))) throw java.io.IOException("无法写入曲谱文件")
+        if (!fresh.renameTo(File(dir, file))) throw java.io.IOException(t("无法写入曲谱文件"))
     }
 
     private fun save(id: String, bytes: ByteArray, ext: String, name: String, at: Long, part: Int? = null): LibraryItem {
         if (ext == CoursePack.EXTENSION) return saveCourse(CoursePack.read(bytes).also { it.verify(); require(it.id == id) { "编号不一致" } }, bytes, at)
         val score = ScoreImporter.import(bytes, name, part)
         val timeline = Timeline.of(score)
-        if (timeline.steps.isEmpty()) throw ScoreFormatException("这份曲谱里没有可以弹奏的音符")
+        if (timeline.steps.isEmpty()) throw ScoreFormatException(t("这份曲谱里没有可以弹奏的音符"))
         val file = "$id.$ext"
         write(file, bytes)
         return describe(id, file, score, timeline, at).copy(sha = hash(bytes), updatedAt = at)

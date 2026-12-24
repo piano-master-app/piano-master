@@ -14,6 +14,7 @@ import app.pianomaster.score.MidiStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.CopyOnWriteArraySet
+import app.pianomaster.score.t
 
 interface KeyListener {
     fun onKeyDown(midi: Int, velocity: Int)
@@ -79,7 +80,7 @@ class MidiHub(context: Context) {
         _devices.value = open.values.map { d ->
             val p = d.info.properties
             val name = p.getString(MidiDeviceInfo.PROPERTY_PRODUCT)?.takeIf { it.isNotBlank() }
-                ?: p.getString(MidiDeviceInfo.PROPERTY_NAME) ?: "MIDI 键盘"
+                ?: p.getString(MidiDeviceInfo.PROPERTY_NAME) ?: t("MIDI 键盘")
             Device(d.info.id, name, outputs.containsKey(d.info.id))
         }.sortedBy { it.id }
     }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import app.pianomaster.score.t
+import app.pianomaster.score.Lang
 
 /** 内置的入门课程和曲库里的课包，合在一起查。课包内容一直放在内存里，曲谱用到时才解析。 */
 class Courses(library: Library, scope: CoroutineScope) {
@@ -35,7 +37,10 @@ class Courses(library: Library, scope: CoroutineScope) {
                 cache = list.mapNotNull { i ->
                     (cache[i.sha] ?: runCatching { CoursePack.read(library.bytes(i)) }.onFailure { Log.e("Courses", "“${i.title}”读不了", it) }.getOrNull())?.let { i.sha to it }
                 }.toMap()
-                flow.value = cache.values.toList()
+                val now = cache.values.toList()
+                for (gone in flow.value.orEmpty().map { it.id } - now.map { it.id }.toSet()) Lang.learn(gone, emptyMap())
+                now.forEach { Lang.learn(it.id, it.info.translations) }
+                flow.value = now
             }
         }
     }
@@ -67,7 +72,7 @@ class Courses(library: Library, scope: CoroutineScope) {
 fun Container.exportCourse(id: String): ExportedScore {
     val item = library.items.value.firstOrNull { it.id == id && it.isCourse }
     val title = item?.title ?: BuiltinCourse.TITLE
-    return ExportedScore(safeName(title, "课包") + "." + CoursePack.EXTENSION, if (item != null) library.bytes(item) else BuiltinCourse.pack(GENERATOR).write())
+    return ExportedScore(safeName(title, t("课包")) + "." + CoursePack.EXTENSION, if (item != null) library.bytes(item) else BuiltinCourse.pack(GENERATOR).write())
 }
 
 /** 做课包时要放进去的一份曲谱。 */
@@ -80,5 +85,5 @@ fun Container.courseSource(id: String): CourseSource {
     }
     val s = Songs.find(id) ?: error("找不到这首曲子")
     val score = s.build()
-    return CourseSource(s.title, s.composer, ScorePackage.EXTENSION, 0, ScorePackage.write(score, PackageManifest(generator = GENERATOR, title = s.title, composer = s.composer, source = PackageSource("builtin", s.id))), score)
+    return CourseSource(t(s.title), t(s.composer), ScorePackage.EXTENSION, 0, ScorePackage.write(score, PackageManifest(generator = GENERATOR, title = s.title, composer = s.composer, source = PackageSource("builtin", s.id))), score)
 }

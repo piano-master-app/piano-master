@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Piano Master</string>
+    <string name="app_name" translatable="false">Piano Master</string>
+    <!-- 系统“打开方式”里显示的名字。应用里的文字不在这里，见 score 模块的 Lang.kt -->
+    <string name="import_label">Import a score or course pack</string>
 </resources>

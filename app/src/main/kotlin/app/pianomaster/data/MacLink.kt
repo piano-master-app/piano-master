@@ -48,6 +48,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Base64
 import java.util.UUID
+import app.pianomaster.score.t
 
 @Serializable
 data class PairedMac(val id: String, val name: String, val key: String)
@@ -140,7 +141,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
             val l = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(t: String) {}
                 override fun onDiscoveryStopped(t: String) {}
-                override fun onStartDiscoveryFailed(t: String, e: Int) { Log.w(TAG, "搜索启动失败 $e"); _problem.value = "没法在局域网里搜索，请检查无线网是否打开" }
+                override fun onStartDiscoveryFailed(type: String, e: Int) { Log.w(TAG, "搜索启动失败 $e"); _problem.value = t("没法在局域网里搜索，请检查无线网是否打开") }
                 override fun onStopDiscoveryFailed(t: String, e: Int) {}
                 override fun onServiceFound(s: NsdServiceInfo) { scope.launch { queue.addLast(s); next() } }
                 override fun onServiceLost(s: NsdServiceInfo) { _found.update { m -> m.filterValues { it.name != s.serviceName } } }
@@ -256,7 +257,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
             if (data == null) failed += title else try { s.put(sha, data) } catch (e: SyncException) { Log.w(TAG, "“$title”没传过去：${e.message}"); failed += title }
         }
         failed += library.apply(merged.items, s::get)
-        _problem.value = if (failed.isEmpty()) null else "有 ${failed.distinct().size} 份曲谱没能同步：${failed.distinct().take(3).joinToString("、")}"
+        _problem.value = if (failed.isEmpty()) null else t("有 {0} 份曲谱没能同步：{1}", failed.distinct().size, failed.distinct().take(3).joinToString(t("、")))
         // 同步期间本机可能又有新的练习记录，合并而不是覆盖
         progress.update { it.toSync(me).merge(merged.progress).toLocal(me) }
         if (merged.settings != data.value.shared) {
@@ -279,7 +280,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
                 when (body["state"]?.jsonPrimitive?.contentOrNull) {
                     "working" -> _steps.update { it + (id to Step(body["page"]?.jsonPrimitive?.intOrNull ?: 0, body["pages"]?.jsonPrimitive?.intOrNull ?: 1, body["stage"]?.jsonPrimitive?.contentOrNull.orEmpty(), body["value"]?.jsonPrimitive?.doubleOrNull ?: 0.0)) }
                     "done" -> { remote = true; nudge.trySend(Unit) }
-                    "failed" -> { _steps.update { it - id }; fail(id, body["error"]?.jsonPrimitive?.contentOrNull ?: "识别失败") }
+                    "failed" -> { _steps.update { it - id }; fail(id, body["error"]?.jsonPrimitive?.contentOrNull ?: t("识别失败")) }
                 }
             }
         }
@@ -328,7 +329,7 @@ class MacLink(private val context: Context, private val scope: CoroutineScope, p
                     }
                 })
                 sent = sent + j.id
-            } catch (e: SyncException) { _steps.update { it - j.id }; fail(j.id, e.message ?: "识别失败") }
+            } catch (e: SyncException) { _steps.update { it - j.id }; fail(j.id, e.message ?: t("识别失败")) }
         }
     }
     private var sentTo: Session? = null

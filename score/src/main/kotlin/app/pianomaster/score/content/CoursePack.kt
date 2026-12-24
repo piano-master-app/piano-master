@@ -22,15 +22,31 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import app.pianomaster.score.Lang
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 
 /** 课包的内容（course.json）。字段说明见 docs/course-format.md；读取时忽略不认识的字段。 */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class CourseInfo(
     val format: Int = 1, val id: String, val title: String, val author: String = "", val about: String = "",
     /** 曲谱来源和授权。 */
     val credits: String = "", val generator: String = "",
     val units: List<CourseUnit> = emptyList(), val scores: Map<String, CourseScore> = emptyMap(),
-)
+    /** 原文是什么语言，如 zh。 */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val language: String = "",
+    /** 译文：语言 → 原文 → 译文。显示时按原文查，见 [app.pianomaster.score.Lang]。 */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val translations: Map<String, Map<String, String>> = emptyMap(),
+) {
+    /** 会显示出来的全部文字。 */
+    fun texts(): Set<String> = buildSet {
+        add(title); add(author); add(about); add(credits)
+        scores.values.forEach { add(it.title); add(it.composer) }
+        fun walk(e: JsonElement) { when (e) { is JsonPrimitive -> if (e.isString) add(e.content); is JsonArray -> e.forEach(::walk); is JsonObject -> e.values.forEach(::walk) } }
+        units.forEach { u -> add(u.title); u.lessons.forEach { l -> add(l.title); add(l.goal); l.steps.forEach(::walk) } }
+    }
+}
 
 @Serializable data class CourseUnit(val title: String = "", val lessons: List<CourseLesson> = emptyList())
 
@@ -87,11 +103,11 @@ class CoursePack(val info: CourseInfo, private val files: Map<String, ByteArray>
     }
     fun next(lesson: String): Lesson? = lessons.getOrNull(lessons.indexOfFirst { it.id == lesson } + 1)
 
-    /** 没有用到的曲谱不写。 */
+    /** 没有用到的曲谱、原文已经改掉的译文不写。 */
     fun write(): ByteArray {
         val used = info.units.flatMap { it.lessons }.flatMap { l -> l.steps.mapNotNull { it.text("score") } }.toSet()
         val scores = info.scores.filterKeys { it in used }
-        val all = linkedMapOf(COURSE to pretty.encodeToString(CourseInfo.serializer(), info.copy(scores = scores)).toByteArray())
+        val all = linkedMapOf(COURSE to pretty.encodeToString(CourseInfo.serializer(), info.copy(scores = scores).let { i -> i.copy(translations = i.texts().let { all -> i.translations.mapValues { (_, m) -> m.filterKeys { it in all } }.filterValues { it.isNotEmpty() } }) }).toByteArray())
         for (s in scores.values) all[s.file] = files[s.file] ?: bad("找不到曲谱“${s.title}”")
         return ZipFiles.write(MIME, all)
     }
@@ -259,7 +275,8 @@ object BuiltinCourse {
         val files = scores.names.entries.associate { (xml, name) -> "scores/$name.musicxml" to xml.toByteArray() }
         val info = CourseInfo(id = ID, title = TITLE, author = "Piano Master", about = "从坐姿和找琴键开始，学到双手合奏、和弦与调。", generator = generator, units = units,
             scores = scores.built.entries.associate { (name, s) -> name to CourseScore("scores/$name.musicxml", s.title, s.composer) })
-        return CoursePack(info, files)
+        val texts = info.texts()
+        return CoursePack(info.copy(language = Lang.SOURCE, translations = (Lang.all.keys - Lang.SOURCE).associateWith { l -> Lang.read("content", l).filterKeys { it in texts } }.filterValues { it.isNotEmpty() }), files)
     }
 
     private fun json(v: Any?): JsonElement = when (v) {

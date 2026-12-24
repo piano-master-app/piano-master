@@ -1,6 +1,6 @@
 # 参与 Piano Master
 
-欢迎报告问题、提建议、改代码、写课程。界面和文档用中文，也可以用英文提问题。
+欢迎报告问题、提建议、改代码、写课程。文档用中文，界面有中文和英文，也可以用英文提问题。
 
 ## 最需要的帮助
 
@@ -20,6 +20,14 @@
   要么两边一起改，要么在说明里写清楚还差哪边。核对办法见 Mac 仓库的 `docs/practice-content.md`。
 - 三份格式文档（曲谱、课包、同步协议）两个仓库各有一份，要一起改。
 - 界面颜色都从 `ui/Theme.kt` 取，可点的东西至少 48 dp。
+
+## 翻译
+
+- **改译文**：直接改 `score/src/main/resources/lang/content.en.json` 或 `app/src/main/resources/lang/app.en.json`，左边是中文原文（不要动），右边是译文。`{0}` 是会变的部分；`{0|bar|bars}` 按数字是不是 1 选一个。
+  前一个文件和 [Mac 仓库](https://github.com/piano-master-app/piano-master-mac)的 `Resources/lang/content.en.json` 是同一份，要一起改。
+- **加一种语言**：照着 `en` 的两个文件各做一份（如 `content.fr.json`、`app.fr.json`），在 `score/…/Lang.kt` 的 `all` 里加一行。
+- 不要逐句直译，按那种语言的习惯写。改完跑 `./gradlew :score:test`，它会列出缺的、多的和占位对不上的。
+- 加了新的界面文字，也要补上译文，否则测试不通过。
 
 ## 许可
 

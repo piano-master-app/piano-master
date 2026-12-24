@@ -100,7 +100,7 @@ enum class Naming(val label: String) {
         return of(s.step) + when { s.alter > 0 -> "♯"; s.alter < 0 -> "♭"; else -> "" }
     }
 
-    fun of(step: Char): String = if (this == LETTER) step.toString() else when (step) {
+    fun of(step: Char): String = if (this == LETTER) step.toString() else t(when (step) {
         'C' -> "哆"; 'D' -> "来"; 'E' -> "咪"; 'F' -> "发"; 'G' -> "唆"; 'A' -> "拉"; else -> "西"
-    }
+    })
 }

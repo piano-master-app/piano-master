@@ -58,6 +58,7 @@ import app.pianomaster.score.content.Lessons
 import app.pianomaster.score.Level
 import app.pianomaster.score.latencyFrom
 import kotlinx.coroutines.delay
+import app.pianomaster.score.t
 
 /** 第一次打开：三个问题定下起点和练习方式，连好琴，直接开始第一课。 */
 @Composable
@@ -72,24 +73,24 @@ fun Onboarding(app: Container, start: (String?) -> Unit) {
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (page > 0) TextButton({ page-- }) { Text("上一步") }
+            if (page > 0) TextButton({ page-- }) { Text(t("上一步")) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(4) { i -> Box(Modifier.size(if (i == page) 22.dp else 9.dp, 9.dp).clip(CircleShape).background(if (i <= page) Palette.Right else Palette.Line)) } }
             Spacer(Modifier.weight(1f))
-            TextButton({ save(); start(null) }) { Text("跳过") }
+            TextButton({ save(); start(null) }) { Text(t("跳过")) }
         }
         when (page) {
-            0 -> Question("你弹过钢琴吗？", "用来决定从哪里开始，以后随时可以改。") {
-                Level.entries.forEach { l -> Choice(l.label, l.note, false) { level = l; page = 1 } }
+            0 -> Question(t("你弹过钢琴吗？"), t("用来决定从哪里开始，以后随时可以改。")) {
+                Level.entries.forEach { l -> Choice(t(l.label), t(l.note), false) { level = l; page = 1 } }
             }
-            1 -> Question("你用什么琴？", null) {
+            1 -> Question(t("你用什么琴？"), null) {
                 Instrument.entries.forEach { i -> Choice(i.label, i.note, false) { instrument = i; page = if (i == Instrument.NONE) 3 else 2 } }
             }
-            2 -> Box(Modifier.weight(1f).fillMaxWidth()) { ConnectGuide(app, instrument, "下一步") { page = 3 } }
-            else -> Question("每天想练多久？", "刚开始宁可短一点，天天练比一次练很久更有效。") {
-                listOf(5 to "先养成习惯", 10 to "每天学一点新东西", 15 to "热身、复习、新课都有", 30 to "想学得快一些").forEach { (m, note) -> Choice("$m 分钟", note, m == minutes) { minutes = m } }
+            2 -> Box(Modifier.weight(1f).fillMaxWidth()) { ConnectGuide(app, instrument, t("下一步")) { page = 3 } }
+            else -> Question(t("每天想练多久？"), t("刚开始宁可短一点，天天练比一次练很久更有效。")) {
+                listOf(5 to t("先养成习惯"), 10 to t("每天学一点新东西"), 15 to t("热身、复习、新课都有"), 30 to t("想学得快一些")).forEach { (m, note) -> Choice(t("{0} 分钟", m), note, m == minutes) { minutes = m } }
                 Spacer(Modifier.height(10.dp))
-                Button({ save(); start(level.firstLesson) }, Modifier.height(52.dp)) { Text(if (level == Level.ZERO) "开始第一课" else "从“${Lessons.find(level.firstLesson)!!.title}”开始", style = MaterialTheme.typography.titleMedium) }
+                Button({ save(); start(level.firstLesson) }, Modifier.height(52.dp)) { Text(if (level == Level.ZERO) t("开始第一课") else t("从“{0}”开始", t(Lessons.find(level.firstLesson)!!.title)), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
@@ -121,10 +122,10 @@ private fun Choice(title: String, note: String, selected: Boolean, onClick: () -
 @Composable
 fun ConnectScreen(app: Container, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) { Icon(Icons.Rounded.Close, "关闭") }
-        Text("连接钢琴", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        IconButton(back) { Icon(Icons.Rounded.Close, t("关闭")) }
+        Text(t("连接钢琴"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
-    ConnectGuide(app, app.settings.collectSettings().instrument.takeIf { it != Instrument.NONE } ?: Instrument.DIGITAL, "完成", back)
+    ConnectGuide(app, app.settings.collectSettings().instrument.takeIf { it != Instrument.NONE } ?: Instrument.DIGITAL, t("完成"), back)
 }
 
 @Composable
@@ -150,27 +151,27 @@ private fun ConnectGuide(app: Container, instrument: Instrument, doneLabel: Stri
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Step(1, "用 USB 线把琴接到平板", connected) {
-                    Text("琴上通常是方形接口，旁边写着 USB TO HOST。\n平板这一头需要转接头（OTG），或者用两头都是 Type-C 的线。\n接好后把琴的电源打开。", color = Palette.Muted)
+                Step(1, t("用 USB 线把琴接到平板"), connected) {
+                    Text(t("琴上通常是方形接口，旁边写着 USB TO HOST。\n平板这一头需要转接头（OTG），或者用两头都是 Type-C 的线。\n接好后把琴的电源打开。"), color = Palette.Muted)
                 }
-                Step(2, if (connected) "已识别：${devices.joinToString("、") { it.name }}" else "等待识别", connected) {
+                Step(2, if (connected) t("已识别：{0}", devices.joinToString(t("、")) { it.name }) else t("等待识别"), connected) {
                     if (!connected) Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp))
-                        Text(if (app.midi.supported) "插上后几秒内会自动出现。没反应就换一根能传数据的线，或者关掉琴的电源再打开。" else "这台设备不支持 MIDI，可以先用屏幕键盘练习。", color = Palette.Muted)
+                        Text(if (app.midi.supported) t("插上后几秒内会自动出现。没反应就换一根能传数据的线，或者关掉琴的电源再打开。") else t("这台设备不支持 MIDI，可以先用屏幕键盘练习。"), color = Palette.Muted)
                     }
                 }
-                Step(3, if (last != null && connected) "收到了，你按的是 ${settings.naming.of(last!!)}" else "在琴上随便按一个键", last != null && connected) {}
-                if (last != null && connected) Step(4, when (sound) { Sound.ASK -> "刚才听到声音了吗？"; Sound.YES -> "声音由琴发出"; Sound.FIXED -> "声音由平板发出" }, sound != Sound.ASK) {
+                Step(3, if (last != null && connected) t("收到了，你按的是 {0}", settings.naming.of(last!!)) else t("在琴上随便按一个键"), last != null && connected) {}
+                if (last != null && connected) Step(4, when (sound) { Sound.ASK -> t("刚才听到声音了吗？"); Sound.YES -> t("声音由琴发出"); Sound.FIXED -> t("声音由平板发出") }, sound != Sound.ASK) {
                     if (sound == Sound.ASK) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button({ sound = Sound.YES; app.settings.update { it.copy(monitorMidi = false) } }) { Text("听到了") }
-                        OutlinedButton({ sound = Sound.FIXED; app.settings.update { it.copy(monitorMidi = true) } }) { Text("没有声音") }
-                    } else if (sound == Sound.FIXED) Text("再按几个键试试，平板会发出琴声。还是没有的话，请调大平板的媒体音量。", color = Palette.Muted)
+                        Button({ sound = Sound.YES; app.settings.update { it.copy(monitorMidi = false) } }) { Text(t("听到了")) }
+                        OutlinedButton({ sound = Sound.FIXED; app.settings.update { it.copy(monitorMidi = true) } }) { Text(t("没有声音")) }
+                    } else if (sound == Sound.FIXED) Text(t("再按几个键试试，平板会发出琴声。还是没有的话，请调大平板的媒体音量。"), color = Palette.Muted)
                 }
             }
         }
         FlowRow(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-            OutlinedButton({ calibrating = true }) { Text(if (settings.latencyMs > 0) "校准延迟（现在 ${settings.latencyMs} 毫秒）" else "校准延迟（可选）") }
-            Button(done) { Text(if (connected) doneLabel else "先用屏幕键盘，稍后再连") }
+            OutlinedButton({ calibrating = true }) { Text(if (settings.latencyMs > 0) t("校准延迟（现在 {0} 毫秒）", settings.latencyMs) else t("校准延迟（可选）")) }
+            Button(done) { Text(if (connected) doneLabel else t("先用屏幕键盘，稍后再连")) }
         }
         QuizKeyboard(app, keys, remember { KeyLayout(36..96) })
     }
@@ -178,7 +179,7 @@ private fun ConnectGuide(app: Container, instrument: Instrument, doneLabel: Stri
 
 @Composable
 private fun Step(n: Int, title: String, ok: Boolean, content: @Composable () -> Unit) = Row {
-    if (ok) Icon(Icons.Rounded.CheckCircle, "完成", Modifier.size(32.dp), tint = Palette.Ok)
+    if (ok) Icon(Icons.Rounded.CheckCircle, t("完成"), Modifier.size(32.dp), tint = Palette.Ok)
     else Box(Modifier.size(32.dp).clip(CircleShape).background(Palette.Night), Alignment.Center) { Text("$n", color = Color.White, fontWeight = FontWeight.Bold) }
     Spacer(Modifier.width(14.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); content() }
@@ -217,16 +218,16 @@ private fun Calibrate(app: Container, close: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Text("跟着“嗒”声敲琴键", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("每听到一声就按一次键，哪个键都行，一共 $beats 下。应用会据此校正跟拍评分。", color = Palette.Muted, textAlign = TextAlign.Center)
+            Text(t("跟着“嗒”声敲琴键"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(t("每听到一声就按一次键，哪个键都行，一共 {0} 下。应用会据此校正跟拍评分。", beats), color = Palette.Muted, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(beats) { i -> Box(Modifier.size(20.dp).clip(CircleShape).background(if (i < beat) Palette.Right else Palette.Line)) } }
             when {
-                result != null -> Text("校准好了：${result} 毫秒", color = Palette.Ok, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                failed -> Text("这次节奏不太稳，再试一次。先听几声，找到节奏再敲。", color = Palette.Bad)
+                result != null -> Text(t("校准好了：{0} 毫秒", result), color = Palette.Ok, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                failed -> Text(t("这次节奏不太稳，再试一次。先听几声，找到节奏再敲。"), color = Palette.Bad)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (result != null) { OutlinedButton({ round++ }) { Text("再测一次") }; Button(close) { Text("完成") } }
-                else { OutlinedButton(close) { Text("返回") }; if (beat == 0) Button({ round++ }) { Text(if (round == 0) "开始" else "再测一次") } }
+                if (result != null) { OutlinedButton({ round++ }) { Text(t("再测一次")) }; Button(close) { Text(t("完成")) } }
+                else { OutlinedButton(close) { Text(t("返回")) }; if (beat == 0) Button({ round++ }) { Text(if (round == 0) t("开始") else t("再测一次")) } }
             }
         }
         QuizKeyboard(app, keys, remember { KeyLayout(48..84) })

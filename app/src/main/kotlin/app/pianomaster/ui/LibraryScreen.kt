@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,10 +67,11 @@ import app.pianomaster.score.content.Songs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.pianomaster.score.t
 
 private class Entry(val id: String, val title: String, val sub: String, val difficulty: Int, val item: LibraryItem?)
 
-private enum class Filter(val label: String) { ALL("全部"), MINE("我的曲谱"), SONG("内置曲目"), TECHNIQUE("基本功") }
+private enum class Filter(private val zh: String) { ALL("全部"), MINE("我的曲谱"), SONG("内置曲目"), TECHNIQUE("基本功"); val label get() = t(zh) }
 
 @Composable
 fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, scan: () -> Unit) {
@@ -85,10 +87,10 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     var exporting by remember { mutableStateOf<Entry?>(null) }
 
     val imported = mine.filter { !it.isCourse }.sortedByDescending { it.addedAt }.map {
-        Entry(it.id, it.title, listOf(it.composer, "${it.measures} 小节", "%d:%02d".format(it.seconds / 60, it.seconds % 60)).filter(String::isNotEmpty).joinToString(" · "), it.difficulty, it)
+        Entry(it.id, it.title, listOf(it.composer, t("{0} 小节", it.measures), "%d:%02d".format(it.seconds / 60, it.seconds % 60)).filter(String::isNotEmpty).joinToString(" · "), it.difficulty, it)
     }
     val levels = rememberSongLevels()
-    fun builtin(s: Shelf) = Songs.all.filter { it.shelf == s }.map { Entry(it.id, it.title, it.composer, levels[it.id] ?: (it.difficulty * 2), null) }
+    fun builtin(s: Shelf) = Songs.all.filter { it.shelf == s }.map { Entry(it.id, t(it.title), t(it.composer), levels[it.id] ?: (it.difficulty * 2), null) }
     val shown = when (filter) {
         Filter.ALL -> imported + builtin(Shelf.SONG) + builtin(Shelf.TECHNIQUE)
         Filter.MINE -> imported
@@ -98,25 +100,27 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
         .let { l -> if (byDifficulty) l.sortedBy { it.difficulty } else l }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("曲库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            OutlinedButton(scan) { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("拍照识谱") }
-            Spacer(Modifier.width(10.dp))
-            Button(import) { Icon(Icons.Rounded.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("导入曲谱") }
+        // 放不下时按钮换到标题下面
+        FlowRow(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(t("曲库"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(scan) { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(t("拍照识谱")) }
+                Button(import) { Icon(Icons.Rounded.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(t("导入曲谱")) }
+            }
         }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索曲名或作者") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.large)
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(t("搜索曲名或作者")) }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.large)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Filter.entries.forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f.label) }) }
-            FilterChip(byDifficulty, { byDifficulty = !byDifficulty }, { Text("按难度排序") })
+            FilterChip(byDifficulty, { byDifficulty = !byDifficulty }, { Text(t("按难度排序")) })
         }
         LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             scanCards(app, open)
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (query.isNotBlank()) "没有找到“$query”" else "还没有导入曲谱", style = MaterialTheme.typography.titleMedium)
+                    Text(if (query.isNotBlank()) t("没有找到“{0}”", query) else t("还没有导入曲谱"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text("支持 MuseScore（mscz、mscx）、MusicXML（mxl、musicxml）和 MIDI（mid），可以一次选多个。", color = Palette.Muted)
+                    Text(t("支持 MuseScore（mscz、mscx）、MusicXML（mxl、musicxml）和 MIDI（mid），可以一次选多个。"), color = Palette.Muted)
                 }
             }
             items(shown, key = { it.id }) { e ->
@@ -128,15 +132,15 @@ fun LibraryScreen(app: Container, open: (String) -> Unit, import: () -> Unit, sc
     }
     exporting?.let { e -> ScoreExportDialog(app, e.id, e.title) { exporting = null } }
     deleting?.let { d ->
-        AlertDialog({ deleting = null }, title = { Text("删除“${d.title}”？") }, text = { Text(if (pairing.mac == null) "只删除应用里的这一份，原文件不受影响。练习记录会保留。" else "已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。") },
-            confirmButton = { TextButton({ app.library.remove(d.id); deleting = null }) { Text("删除", color = Palette.Bad) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("取消") } })
+        AlertDialog({ deleting = null }, title = { Text(t("删除“{0}”？", d.title)) }, text = { Text(if (pairing.mac == null) t("只删除应用里的这一份，原文件不受影响。练习记录会保留。") else t("已配对的 Mac 上也会一起删除（文件在 Mac 的废纸篓里）。练习记录会保留。")) },
+            confirmButton = { TextButton({ app.library.remove(d.id); deleting = null }) { Text(t("删除"), color = Palette.Bad) } },
+            dismissButton = { TextButton({ deleting = null }) { Text(t("取消")) } })
     }
     renaming?.let { r ->
         var name by remember(r.id) { mutableStateOf(r.title) }
-        AlertDialog({ renaming = null }, title = { Text("重命名") }, text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton({ app.library.rename(r.id, name.trim()); renaming = null }, enabled = name.isNotBlank()) { Text("保存") } },
-            dismissButton = { TextButton({ renaming = null }) { Text("取消") } })
+        AlertDialog({ renaming = null }, title = { Text(t("重命名")) }, text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton({ app.library.rename(r.id, name.trim()); renaming = null }, enabled = name.isNotBlank()) { Text(t("保存")) } },
+            dismissButton = { TextButton({ renaming = null }) { Text(t("取消")) } })
     }
 }
 
@@ -150,7 +154,7 @@ fun rememberSongLevels(): Map<String, Int> {
 private var songLevels: Map<String, Int> = emptyMap()
 
 @Composable
-fun DifficultyDots(level: Int) = Row(Modifier.semantics { contentDescription = "难度：${difficultyWord(level)}" }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+fun DifficultyDots(level: Int) = Row(Modifier.semantics { contentDescription = t("难度：{0}", difficultyWord(level)) }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
     val filled = (level + 1) / 2
     repeat(5) { i -> Canvas(Modifier.size(7.dp)) { drawCircle(if (i < filled) Palette.Amber else Palette.Line) } }
 }
@@ -167,20 +171,20 @@ private fun PieceCard(e: Entry, p: PieceProgress?, open: () -> Unit, rename: () 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DifficultyDots(e.difficulty)
                     Spacer(Modifier.weight(1f))
-                    if (p != null && p.bestPercent > 0) Text("最好 ${p.bestPercent}%", style = MaterialTheme.typography.labelMedium, color = Palette.Ok)
+                    if (p != null && p.bestPercent > 0) Text(t("最好 {0}%", p.bestPercent), style = MaterialTheme.typography.labelMedium, color = Palette.Ok)
                 }
             }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "更多", tint = Palette.Muted) }
+                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, t("更多"), tint = Palette.Muted) }
                 DropdownMenu(menu, { menu = false }) {
                     val item = e.item
                     if (item != null && item.partNames.size > 1) item.partNames.forEachIndexed { i, n ->
-                        DropdownMenuItem({ Text((if (i == item.partIndex) "✓ " else "　") + "练习声部：$n") }, { menu = false; part(i) })
+                        DropdownMenuItem({ Text((if (i == item.partIndex) "✓ " else "　") + t("练习声部：{0}", n)) }, { menu = false; part(i) })
                     }
-                    DropdownMenuItem({ Text("导出") }, { menu = false; export() })
+                    DropdownMenuItem({ Text(t("导出")) }, { menu = false; export() })
                     if (item != null) {
-                        DropdownMenuItem({ Text("重命名") }, { menu = false; rename() })
-                        DropdownMenuItem({ Text("删除", color = Palette.Bad) }, { menu = false; delete() })
+                        DropdownMenuItem({ Text(t("重命名")) }, { menu = false; rename() })
+                        DropdownMenuItem({ Text(t("删除"), color = Palette.Bad) }, { menu = false; delete() })
                     }
                 }
             }

@@ -1,0 +1,37 @@
+Piano Master for Android
+Copyright (C) 2026 xVanTuring
+
+This program is free software: you can use, modify and redistribute it under the terms of the GNU General Public License, version 3 or (at your option) any later version.
+It comes with no warranty. See the full license text (GPL-3.0) for details.
+Source code: https://github.com/piano-master-app/piano-master
+
+It includes the following works, which remain under their own licenses.
+
+Verovio 6.5.0: score engraving
+  https://www.verovio.org  RISM Digital Center
+  License: LGPL-3.0. A separate file, engraver/verovio-toolkit-wasm.js, unmodified. You may replace it.
+  Source code: https://github.com/rism-digital/verovio
+
+Salamander Grand Piano: piano sound
+  By Alexander Holm
+  License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+  Changes: taken from the reduced set provided by Tone.js, with leading silence removed, shortened and converted to IMA ADPCM.
+
+Bravura: music font
+  Copyright (c) Steinberg Media Technologies GmbH
+  License: SIL Open Font License 1.1
+
+OpenPiano: motion algorithm for the hand demo
+  https://github.com/qiao/openpiano  Copyright (c) 2026 OpenPiano Contributors
+  License: MIT. The algorithm was rewritten and adapted for teaching.
+
+Hand - Realistic: 3D hand model
+  By Dan Ulrich, from Blender Studio Human Base Meshes
+  License: CC0 1.0
+
+AndroidX, Jetpack Compose, Material icons  Copyright (C) The Android Open Source Project
+Kotlin, kotlinx.coroutines, kotlinx.serialization  Copyright (C) JetBrains s.r.o.
+Guava ListenableFuture (Google), JSpecify
+  License: Apache License 2.0, unmodified.
+
+The built-in pieces are folk songs, nursery rhymes and works in the public domain, newly notated by this project.

@@ -15,12 +15,15 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.tan
+import app.pianomaster.score.t
 
 /** 看手的角度。[dir] 是注视点到相机的方向，[at] 是相对两手中间的注视点，[fov] 是镜头张角。与 Mac 端相同。 */
-enum class HandAngle(val label: String, val dir: V3, val at: V3, val fov: Double) {
+enum class HandAngle(private val zh: String, val dir: V3, val at: V3, val fov: Double) {
     PLAYER("弹琴者", V3(0.0, 0.80, 0.74), V3(0.0, 14.0, -66.0), 32.0),
     TOP("俯视", V3(0.0, 1.0, 0.16), V3(0.0, 10.0, -64.0), 26.0),
     SIDE("侧面", V3(-0.90, 0.36, 0.52), V3(0.0, 22.0, -66.0), 24.0);
+
+    val label get() = t(zh)
 
     /** 编号贴在手指的哪里：从身后看，指尖常被自己的手指挡住，贴在中间一节上。[j] 是这根手指的四个关节。 */
     fun spot(j: Array<V3>, finger: Int): V3 = (if (this == PLAYER && finger > 0) j[1] * 0.45 + j[2] * 0.55 else j[3] * 0.45 + j[2] * 0.55) + V3(0.0, 9.0, 0.0)

@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.pianomaster.score.t
 
 /** 做课包或改课包：名称、简介，挑曲谱、写讲解、排先后。[id] 为空是新做一个。 */
 @Composable
@@ -109,7 +110,7 @@ fun CourseEditor(app: Container, id: String, back: () -> Unit) {
                     val bytes = (base?.edited(clean, added) ?: CoursePack(clean, added)).write()
                     app.library.putCourse(CoursePack.read(bytes).also { it.verify() }, bytes)
                     null
-                } catch (e: Exception) { Log.e("Course", "保存失败", e); e.message ?: "保存失败" }
+                } catch (e: Exception) { Log.e("Course", "保存失败", e); t(e.message ?: "保存失败") }
             }
             busy = false
             if (failed == null) { app.courses.selected.value = now.id; back() } else problem = failed
@@ -132,35 +133,36 @@ fun CourseEditor(app: Container, id: String, back: () -> Unit) {
                 val list = now.units.ifEmpty { listOf(CourseUnit()) }.toMutableList()
                 list[list.size - 1] = list.last().let { u -> u.copy(lessons = u.lessons + made.map { it.first }) }
                 info = now.copy(units = list, scores = now.scores + made.associate { (l, s, _) -> l.id to s })
-            } catch (e: Exception) { Log.e("Course", "加入失败", e); problem = e.message ?: "加入失败" }
+            } catch (e: Exception) { Log.e("Course", "加入失败", e); problem = t(e.message ?: "加入失败") }
             busy = false
         }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
-            Text(if (id.isEmpty()) "做课包" else "编辑课包", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            Button(::save, Modifier.padding(end = 12.dp), enabled = !busy && dirty && now.title.isNotBlank() && now.units.any { it.lessons.isNotEmpty() }) { Text(if (busy) "请稍等…" else "保存") }
+            IconButton(::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("返回")) }
+            Text(if (id.isEmpty()) t("做课包") else t("编辑课包"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            Button(::save, Modifier.padding(end = 12.dp), enabled = !busy && dirty && now.title.isNotBlank() && now.units.any { it.lessons.isNotEmpty() }) { Text(if (busy) t("请稍等…") else t("保存")) }
         }
         LazyColumn(Modifier.weight(1f).widthIn(max = 860.dp).align(Alignment.CenterHorizontally), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                     Column(Modifier.padding(18.dp), Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(now.title, { info = now.copy(title = it.take(100)) }, Modifier.weight(1.6f), label = { Text("课包名称") }, singleLine = true)
-                            OutlinedTextField(now.author, { info = now.copy(author = it.take(100)) }, Modifier.weight(1f), label = { Text("作者") }, singleLine = true)
+                            OutlinedTextField(now.title, { info = now.copy(title = it.take(100)) }, Modifier.weight(1.6f), label = { Text(t("课包名称")) }, singleLine = true)
+                            OutlinedTextField(now.author, { info = now.copy(author = it.take(100)) }, Modifier.weight(1f), label = { Text(t("作者")) }, singleLine = true)
                         }
-                        OutlinedTextField(now.about, { info = now.copy(about = it.take(2000)) }, Modifier.fillMaxWidth(), label = { Text("简介：适合谁、学完能做到什么") }, maxLines = 4)
+                        OutlinedTextField(now.about, { info = now.copy(about = it.take(2000)) }, Modifier.fillMaxWidth(), label = { Text(t("简介：适合谁、学完能做到什么")) }, maxLines = 4)
+                        if (now.translations.isNotEmpty()) Text(t("这个课包带有译文。这里改的是原文，改过的句子会去掉译文。"), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
                     }
                 }
             }
             now.units.forEachIndexed { u, unit ->
                 if (now.units.size > 1 || unit.title.isNotBlank()) item(key = "u$u") {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${u + 1}. ${unit.title.ifBlank { "未命名的章节" }}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton({ editing = u to -1 }) { Text("改名") }
-                        if (unit.lessons.isEmpty()) TextButton({ units { it.removeAt(u) } }) { Text("去掉") }
+                        Text("${u + 1}. ${unit.title.ifBlank { t("未命名的章节") }}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton({ editing = u to -1 }) { Text(t("改名")) }
+                        if (unit.lessons.isEmpty()) TextButton({ units { it.removeAt(u) } }) { Text(t("去掉")) }
                     }
                 }
                 items(unit.lessons.size, key = { "$u/${unit.lessons[it].id}" }) { i ->
@@ -174,22 +176,22 @@ fun CourseEditor(app: Container, id: String, back: () -> Unit) {
                     Card({ editing = u to i }, colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
                         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(l.title.ifBlank { "未命名" }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(l.explanation.replace("\n", " ").ifBlank { "还没写讲解，点一下来写" }, style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(l.title.ifBlank { t("未命名") }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(l.explanation.replace("\n", " ").ifBlank { t("还没写讲解，点一下来写") }, style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            IconButton({ move(-1) }, enabled = canUp) { Icon(Icons.Rounded.KeyboardArrowUp, "“${l.title}”往前移") }
-                            IconButton({ move(1) }, enabled = canDown) { Icon(Icons.Rounded.KeyboardArrowDown, "“${l.title}”往后移") }
-                            IconButton({ lessons(u) { it.removeAt(i) } }) { Icon(Icons.Rounded.Delete, "去掉“${l.title}”", tint = Palette.Muted) }
+                            IconButton({ move(-1) }, enabled = canUp) { Icon(Icons.Rounded.KeyboardArrowUp, t("“{0}”往前移", l.title)) }
+                            IconButton({ move(1) }, enabled = canDown) { Icon(Icons.Rounded.KeyboardArrowDown, t("“{0}”往后移", l.title)) }
+                            IconButton({ lessons(u) { it.removeAt(i) } }) { Icon(Icons.Rounded.Delete, t("去掉“{0}”", l.title), tint = Palette.Muted) }
                         }
                     }
                 }
             }
             item {
                 Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ picking = true }, enabled = !busy) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("从曲库添加") }
-                    OutlinedButton({ units { it.add(CourseUnit("新的一章")) } }) { Text("添加章节") }
+                    OutlinedButton({ picking = true }, enabled = !busy) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(t("从曲库添加")) }
+                    OutlinedButton({ units { it.add(CourseUnit(t("新的一章"))) } }) { Text(t("添加章节")) }
                 }
-                Text("每首曲子是一课，自动安排好：先看讲解、听一遍，再分手弹、双手慢合、跟拍。", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+                Text(t("每首曲子是一课，自动安排好：先看讲解、听一遍，再分手弹、双手慢合、跟拍。"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
             }
         }
     }
@@ -199,16 +201,16 @@ fun CourseEditor(app: Container, id: String, back: () -> Unit) {
         if (i < 0) RenameUnit(now.units[u].title, { editing = null }) { t -> units { it[u] = it[u].copy(title = t) }; editing = null }
         else EditLesson(now.units[u].lessons[i], { editing = null }) { l -> lessons(u) { it[i] = l }; editing = null }
     }
-    problem?.let { p -> AlertDialog({ problem = null }, title = { Text("没有保存成功") }, text = { Text(p) }, confirmButton = { TextButton({ problem = null }) { Text("知道了") } }) }
-    if (leaving) AlertDialog({ leaving = false }, title = { Text("不保存就离开？") }, text = { Text("刚才的修改会丢掉。") },
-        confirmButton = { TextButton({ leaving = false; back() }) { Text("不保存", color = Palette.Bad) } }, dismissButton = { TextButton({ leaving = false }) { Text("接着改") } })
+    problem?.let { p -> AlertDialog({ problem = null }, title = { Text(t("没有保存成功")) }, text = { Text(p) }, confirmButton = { TextButton({ problem = null }) { Text(t("知道了")) } }) }
+    if (leaving) AlertDialog({ leaving = false }, title = { Text(t("不保存就离开？")) }, text = { Text(t("刚才的修改会丢掉。")) },
+        confirmButton = { TextButton({ leaving = false; back() }) { Text(t("不保存"), color = Palette.Bad) } }, dismissButton = { TextButton({ leaving = false }) { Text(t("接着改")) } })
 }
 
 @Composable
 private fun RenameUnit(old: String, close: () -> Unit, done: (String) -> Unit) {
     var t by remember { mutableStateOf(old) }
-    AlertDialog(close, title = { Text("章节名称") }, text = { OutlinedTextField(t, { t = it.take(100) }, singleLine = true) },
-        confirmButton = { TextButton({ done(t.trim()) }) { Text("好") } }, dismissButton = { TextButton(close) { Text("取消") } })
+    AlertDialog(close, title = { Text(t("章节名称")) }, text = { OutlinedTextField(t, { t = it.take(100) }, singleLine = true) },
+        confirmButton = { TextButton({ done(t.trim()) }) { Text(t("好")) } }, dismissButton = { TextButton(close) { Text(t("取消")) } })
 }
 
 @Composable
@@ -218,13 +220,13 @@ private fun EditLesson(l: CourseLesson, close: () -> Unit, done: (CourseLesson) 
     var text by remember { mutableStateOf(l.explanation) }
     fun result() = l.copy(title = title.trim().ifEmpty { l.title }, goal = goal.trim()).let { if (text.trim() == l.explanation) it else it.explained(text.trim()) }
     // 点到外面或按返回也留下写好的内容；整个课包不保存就离开时会再问
-    AlertDialog({ done(result()) }, title = { Text("编辑这一课") }, text = {
+    AlertDialog({ done(result()) }, title = { Text(t("编辑这一课")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(title, { title = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("标题") }, singleLine = true)
-            OutlinedTextField(goal, { goal = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("一句话目标，显示在课程列表里") }, singleLine = true)
-            OutlinedTextField(text, { text = it.take(5000) }, Modifier.fillMaxWidth().heightIn(min = 160.dp), label = { Text("讲解，空一行分段") })
+            OutlinedTextField(title, { title = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(t("标题")) }, singleLine = true)
+            OutlinedTextField(goal, { goal = it.take(200) }, Modifier.fillMaxWidth(), label = { Text(t("一句话目标，显示在课程列表里")) }, singleLine = true)
+            OutlinedTextField(text, { text = it.take(5000) }, Modifier.fillMaxWidth().heightIn(min = 160.dp), label = { Text(t("讲解，空一行分段")) })
         }
-    }, confirmButton = { TextButton({ done(result()) }) { Text("好") } }, dismissButton = { TextButton(close) { Text("取消") } })
+    }, confirmButton = { TextButton({ done(result()) }) { Text(t("好")) } }, dismissButton = { TextButton(close) { Text(t("取消")) } })
 }
 
 /** 从曲库和内置曲目里挑几首，按勾选的先后加入。 */
@@ -233,11 +235,11 @@ private fun PickScores(app: Container, close: () -> Unit, done: (List<String>) -
     val mine by app.library.items.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<String>() }
-    val all = remember(mine) { mine.filter { !it.isCourse }.sortedByDescending { it.addedAt }.map { Triple(it.id, it.title, it.composer) } + Songs.all.map { Triple(it.id, it.title, it.composer) } }
+    val all = remember(mine) { mine.filter { !it.isCourse }.sortedByDescending { it.addedAt }.map { Triple(it.id, it.title, it.composer) } + Songs.all.map { Triple(it.id, t(it.title), t(it.composer)) } }
     val shown = all.filter { (_, t, c) -> query.isBlank() || nfc(query).lowercase() in nfc("$t $c").lowercase() }
-    AlertDialog(close, title = { Text("从曲库添加") }, text = {
+    AlertDialog(close, title = { Text(t("从曲库添加")) }, text = {
         Column {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索曲名或作者") }, singleLine = true)
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(t("搜索曲名或作者")) }, singleLine = true)
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(shown, key = { it.first }) { (id, t, c) ->
@@ -250,5 +252,5 @@ private fun PickScores(app: Container, close: () -> Unit, done: (List<String>) -
                 }
             }
         }
-    }, confirmButton = { TextButton({ done(picked.toList()) }, enabled = picked.isNotEmpty()) { Text(if (picked.isEmpty()) "添加" else "添加 ${picked.size} 首") } }, dismissButton = { TextButton(close) { Text("取消") } })
+    }, confirmButton = { TextButton({ done(picked.toList()) }, enabled = picked.isNotEmpty()) { Text(if (picked.isEmpty()) t("添加") else t("添加 {0} 首", picked.size)) } }, dismissButton = { TextButton(close) { Text(t("取消")) } })
 }
